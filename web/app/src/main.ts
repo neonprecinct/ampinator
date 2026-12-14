@@ -161,12 +161,13 @@ requestAnimationFrame(tick);
 
 async function boot() {
   try {
-    const catalog = await fetch("/catalog.json").then((res) => res.json()) as { skins: string[]; presets: string[] };
-    const phosphor = await fetch("/skins/phosphor.wsz").then((res) => res.arrayBuffer());
+    const base = import.meta.env.BASE_URL;
+    const catalog = await fetch(`${base}catalog.json`).then((res) => res.json()) as { skins: string[]; presets: string[] };
+    const phosphor = await fetch(`${base}skins/phosphor.wsz`).then((res) => res.arrayBuffer());
     applySkin(new Uint8Array(phosphor), "Ampinator", "phosphor.wsz");
     const cards: SkinCard[] = [];
     for (const name of catalog.skins) {
-      const bytes = name === "phosphor.wsz" ? new Uint8Array(phosphor) : new Uint8Array(await fetch(`/skins/${encodeURIComponent(name)}`).then((res) => res.arrayBuffer()));
+      const bytes = name === "phosphor.wsz" ? new Uint8Array(phosphor) : new Uint8Array(await fetch(`${base}skins/${encodeURIComponent(name)}`).then((res) => res.arrayBuffer()));
       const title = skinTitle(name);
       skinBytes.set(name, { title, bytes });
       cards.push({ name, title, image: preview(bytes, title), bundled: true });
@@ -174,7 +175,7 @@ async function boot() {
     library.setSkins(cards, "AMPINATOR");
     presets = [];
     for (const name of catalog.presets) {
-      const text = await fetch(`/presets/${encodeURIComponent(name)}`).then((res) => res.text());
+      const text = await fetch(`${base}presets/${encodeURIComponent(name)}`).then((res) => res.text());
       presets.push({ name, text });
     }
     const tunnel = presets.findIndex((preset) => preset.name.toLowerCase().includes("tunnel"));
@@ -184,7 +185,7 @@ async function boot() {
     await ensureVis();
     await restoreFolder();
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
-      await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.register(`${base}sw.js`);
     }
     debug.ready = true;
   } catch (err) {

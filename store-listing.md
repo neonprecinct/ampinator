@@ -67,7 +67,7 @@ Expected rating is everyone / PEGI 3, but submit the questionnaire and use the o
 
 ## Privacy policy
 
-Required, because the app reads audio files and can request the microphone permission for the analyzer. Paste https://neonprecinct.github.io/ampinator/privacy.html here. That page is `docs/privacy.html`, published with GitHub Pages from the `/docs` folder on https://github.com/neonprecinct/ampinator. See `data-safety.md`.
+Required, because the app reads audio files and can request the microphone permission for the analyzer. Paste https://neonprecinct.github.io/ampinator/privacy.html here. That page is `docs/privacy.html`, included in the GitHub Pages site for https://github.com/neonprecinct/ampinator. See `data-safety.md`.
 
 ## Android Auto
 

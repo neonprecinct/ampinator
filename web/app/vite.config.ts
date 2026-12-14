@@ -24,12 +24,28 @@ function phosphorAssets(): Plugin {
   return {
     name: "phosphor-assets",
     configureServer(server) {
-      server.middlewares.use("/catalog.json", (_req, res) => {
-        res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify(catalog()));
+      server.middlewares.use((req, res, next) => {
+        const pathOnly = (req.url ?? "/").split("?")[0];
+        const stripped = pathOnly.startsWith("/ampinator/")
+          ? pathOnly.slice("/ampinator".length)
+          : pathOnly === "/ampinator"
+            ? "/"
+            : pathOnly;
+        if (stripped === "/catalog.json") {
+          res.setHeader("content-type", "application/json");
+          res.end(JSON.stringify(catalog()));
+          return;
+        }
+        if (stripped === "/skins" || stripped.startsWith("/skins/")) {
+          serve(skinsDir, stripped.slice("/skins".length) || "/", res, next);
+          return;
+        }
+        if (stripped === "/presets" || stripped.startsWith("/presets/")) {
+          serve(presetsDir, stripped.slice("/presets".length) || "/", res, next);
+          return;
+        }
+        next();
       });
-      server.middlewares.use("/skins", (req, res, next) => serve(skinsDir, req.url ?? "/", res, next));
-      server.middlewares.use("/presets", (req, res, next) => serve(presetsDir, req.url ?? "/", res, next));
     },
     writeBundle(options) {
       copyInto(options.dir ?? path.join(here, "dist"));
@@ -55,6 +71,7 @@ function serve(
 }
 
 export default defineConfig({
+  base: "/ampinator/",
   plugins: [phosphorAssets()],
   resolve: {
     alias: {

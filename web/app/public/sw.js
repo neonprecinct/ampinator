@@ -1,8 +1,16 @@
-const CACHE = "phosphor-shell-v1";
+const CACHE = "ampinator-shell-v1";
+
+function shellUrl(name) {
+  return new URL(name, self.registration.scope).href;
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(["/", "/index.html", "/manifest.webmanifest"])).then(() => self.skipWaiting()),
+    caches.open(CACHE).then((cache) => cache.addAll([
+      self.registration.scope,
+      shellUrl("index.html"),
+      shellUrl("manifest.webmanifest"),
+    ])).then(() => self.skipWaiting()),
   );
 });
 
@@ -26,6 +34,6 @@ self.addEventListener("fetch", (event) => {
         }
         return response;
       })
-      .catch(() => caches.match(request).then((hit) => hit || caches.match("/index.html"))),
+      .catch(() => caches.match(request).then((hit) => hit || caches.match(shellUrl("index.html")))),
   );
 });

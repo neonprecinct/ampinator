@@ -34,7 +34,7 @@ export class Milk {
       const imported = await import("./generated/projectm.js") as { default: Factory };
       this.module = await imported.default({
         canvas: this.canvas,
-        locateFile: (path) => `/projectm/${path}`,
+        locateFile: (path) => `${import.meta.env.BASE_URL}projectm/${path}`,
         webglContextAttributes: { preserveDrawingBuffer: true, alpha: false, antialias: false },
       });
       const ok = this.module._pm_init(w, h);

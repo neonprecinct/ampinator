@@ -36,7 +36,7 @@ These are rendered by the layout engine's tests (`LayoutTest`) with the bundled 
 
 ## Web
 
-The browser app is in `web/app`. It loads the same skins and plays `.milk` presets with projectM compiled to WebAssembly. Build it with `npm --prefix web/app run build`, then serve that build with `npm --prefix web/app run preview`.
+The browser app is in `web/app`. It loads the same skins and plays `.milk` presets with projectM compiled to WebAssembly. Build it with `npm --prefix web/app run build`, then serve that build with `npm --prefix web/app run preview`. GitHub Actions publishes that build at https://neonprecinct.github.io/ampinator/, including `docs/privacy.html` at https://neonprecinct.github.io/ampinator/privacy.html.
 
 ## License
 
@@ -88,7 +88,7 @@ The debug APK is `app/build/outputs/apk/debug/app-debug.apk`. It is signed with 
 
 The file is `app/build/outputs/bundle/release/app-release.aab`. Sign it with the Play upload key before you upload it. The debug APK uses the debug certificate, so a debug install and a Play install do not replace each other.
 
-`tools/fetch_native_sources.sh` clones the FFmpeg and projectM commits and applies the patches in `tools/`. `tools/build_projectm.sh` rebuilds the projectM shared libraries. `tools/build_ffmpeg.sh` and `tools/link_ffmpeg_jni.sh` rebuild the LGPL FFmpeg WMA decoder (`libffmpegJNI.so`). Publish `docs/privacy.html` with GitHub Pages from the `/docs` folder and put https://neonprecinct.github.io/ampinator/privacy.html in the Play listing. The contact on that page is ampinator@agentmail.to, or an issue at https://github.com/neonprecinct/ampinator/issues. `data-safety.md` and `store-listing.md` are the console answers. Source for Ampinator is https://github.com/neonprecinct/ampinator.
+`tools/fetch_native_sources.sh` clones the FFmpeg and projectM commits and applies the patches in `tools/`. `tools/build_projectm.sh` rebuilds the projectM shared libraries. `tools/build_ffmpeg.sh` and `tools/link_ffmpeg_jni.sh` rebuild the LGPL FFmpeg WMA decoder (`libffmpegJNI.so`). The site at https://neonprecinct.github.io/ampinator/ is the web app, and https://neonprecinct.github.io/ampinator/privacy.html is the privacy page. Put that privacy URL in the Play listing. The contact on that page is ampinator@agentmail.to, or an issue at https://github.com/neonprecinct/ampinator/issues. `data-safety.md` and `store-listing.md` are the console answers. Source for Ampinator is https://github.com/neonprecinct/ampinator.
 
 ### Install on a device
 
