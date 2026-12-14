@@ -4,8 +4,8 @@ package com.phosphor.skin
 
 /**
  * Windows BMP reader for the variants classic skins actually use:
- * BITMAPCOREHEADER and BITMAPINFOHEADER, 1/4/8/24/32-bit BI_RGB, and 16/32-bit bitfields.
- * RLE compression is rejected so the caller can fall back to another sheet.
+ * BITMAPCOREHEADER and BITMAPINFOHEADER, 1/4/8/24/32-bit BI_RGB, 16/32-bit bitfields,
+ * and 4/8-bit RLE (BI_RLE4 / BI_RLE8). The Winamp base skin stores main.bmp that way.
  */
 object BmpDecoder {
     fun decode(bytes: ByteArray): DecodedImage? {
@@ -43,8 +43,10 @@ object BmpDecoder {
         val topDown = heightSigned < 0
         val height = kotlin.math.abs(heightSigned)
         if (height <= 0 || height > 8192) return null
-        if (compression != 0 && compression != 3) return null
+        if (compression !in setOf(0, 1, 2, 3)) return null
         if (bpp !in setOf(1, 4, 8, 16, 24, 32)) return null
+        if (compression == 1 && bpp != 8) return null
+        if (compression == 2 && bpp != 4) return null
 
         val masks = if (compression == 3 && bytes.size >= paletteOffset + 12) {
             intArrayOf(u32(bytes, paletteOffset), u32(bytes, paletteOffset + 4), u32(bytes, paletteOffset + 8))
@@ -56,6 +58,9 @@ object BmpDecoder {
         if (compression == 3) paletteOffset += 12
 
         val palette = if (bpp <= 8) readPalette(bytes, paletteOffset, pixelOffset, bpp, headerSize == 12) else IntArray(0)
+        if (compression == 1 || compression == 2) {
+            return DecodedImage(width, height, decodeRle(bytes, pixelOffset, width, height, topDown, bpp, palette))
+        }
         val stride = ((width * bpp + 31) / 32) * 4
         val out = IntArray(width * height)
         var yRead = 0
@@ -90,6 +95,92 @@ object BmpDecoder {
             colors[i] = argb(r, g, b)
         }
         return colors
+    }
+
+    /**
+     * BI_RLE8 / BI_RLE4. Scan lines are bottom-up unless the height is negative.
+     * A zero count is an escape: end of line, end of bitmap, a delta, or absolute pixels.
+     */
+    private fun decodeRle(
+        bytes: ByteArray,
+        start: Int,
+        width: Int,
+        height: Int,
+        topDown: Boolean,
+        bpp: Int,
+        palette: IntArray,
+    ): IntArray {
+        val out = IntArray(width * height) { argb(0, 0, 0) }
+        var x = 0
+        var y = if (topDown) 0 else height - 1
+        var i = start
+        fun put(index: Int) {
+            if (x in 0 until width && y in 0 until height) {
+                out[y * width + x] = palette.getOrElse(index and 255) { argb(0, 0, 0) }
+            }
+            x++
+        }
+        while (i + 1 < bytes.size && y in -1..height) {
+            val count = bytes[i].toInt() and 255
+            val value = bytes[i + 1].toInt() and 255
+            i += 2
+            if (count != 0) {
+                if (bpp == 4) {
+                    var high = true
+                    repeat(count) {
+                        put(if (high) (value shr 4) and 0x0F else value and 0x0F)
+                        high = !high
+                    }
+                } else {
+                    repeat(count) { put(value) }
+                }
+                continue
+            }
+            when (value) {
+                0 -> {
+                    x = 0
+                    y += if (topDown) 1 else -1
+                }
+                1 -> return out
+                2 -> {
+                    if (i + 1 >= bytes.size) return out
+                    val dx = bytes[i].toInt() and 255
+                    val dy = bytes[i + 1].toInt() and 255
+                    i += 2
+                    x += dx
+                    y += if (topDown) dy else -dy
+                }
+                else -> {
+                    val pixels = value
+                    if (bpp == 4) {
+                        var byte = 0
+                        var have = false
+                        for (n in 0 until pixels) {
+                            if (!have) {
+                                if (i >= bytes.size) return out
+                                byte = bytes[i].toInt() and 255
+                                i++
+                                put((byte shr 4) and 0x0F)
+                                have = true
+                            } else {
+                                put(byte and 0x0F)
+                                have = false
+                            }
+                        }
+                        val used = (pixels + 1) / 2
+                        if (used % 2 == 1 && i < bytes.size) i++
+                    } else {
+                        for (n in 0 until pixels) {
+                            if (i >= bytes.size) return out
+                            put(bytes[i].toInt() and 255)
+                            i++
+                        }
+                        if (pixels % 2 == 1 && i < bytes.size) i++
+                    }
+                }
+            }
+        }
+        return out
     }
 
     private fun unpackIndexed(bytes: ByteArray, row: Int, out: IntArray, dest: Int, width: Int, bpp: Int, palette: IntArray) {

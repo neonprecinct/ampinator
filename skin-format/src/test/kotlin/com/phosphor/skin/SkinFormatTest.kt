@@ -191,6 +191,62 @@ class SkinFormatTest {
     }
 
     @Test
+    fun rle8BitmapDecodesRunsAbsolutePixelsAndEndOfLine() {
+        val red = argb(255, 0, 0)
+        val green = argb(0, 255, 0)
+        val image = BmpDecoder.decode(rle8(width = 3, height = 2))
+        assertNotNull(image)
+        image!!
+        assertEquals(3, image.width)
+        assertEquals(2, image.height)
+        assertEquals(green, image.pixel(0, 0))
+        assertEquals(red, image.pixel(1, 0))
+        assertEquals(red, image.pixel(2, 0))
+        assertEquals(red, image.pixel(0, 1))
+        assertEquals(red, image.pixel(1, 1))
+        assertEquals(red, image.pixel(2, 1))
+    }
+
+    private fun rle8(width: Int, height: Int): ByteArray {
+        val header = 14 + 40
+        val palette = 2 * 4
+        // Bottom row is a run of red. Top row is three absolute pixels: green, red, red.
+        val pixels = byteArrayOf(
+            3, 0,
+            0, 0,
+            0, 3, 1, 0, 0, 0,
+            0, 1,
+        )
+        val fileSize = header + palette + pixels.size
+        val out = ByteArray(fileSize)
+        out[0] = 'B'.code.toByte()
+        out[1] = 'M'.code.toByte()
+        put32(out, 2, fileSize)
+        put32(out, 10, header + palette)
+        put32(out, 14, 40)
+        put32(out, 18, width)
+        put32(out, 22, height)
+        out[26] = 1
+        out[28] = 8
+        put32(out, 30, 1)
+        out[54] = 0
+        out[55] = 0
+        out[56] = 255.toByte()
+        out[58] = 0
+        out[59] = 255.toByte()
+        out[60] = 0
+        pixels.copyInto(out, header + palette)
+        return out
+    }
+
+    private fun put32(bytes: ByteArray, offset: Int, value: Int) {
+        bytes[offset] = value.toByte()
+        bytes[offset + 1] = (value ushr 8).toByte()
+        bytes[offset + 2] = (value ushr 16).toByte()
+        bytes[offset + 3] = (value ushr 24).toByte()
+    }
+
+    @Test
     fun bitmapRoundTripKeepsAKnownPixel() {
         val skin = load("phosphor.wsz", "Ampinator")
         val text = skin.sheet("text")!!

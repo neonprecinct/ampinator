@@ -2219,9 +2219,13 @@ function decodeUnchecked($this, bytes) {
   var height = abs(heightSigned);
   if (height <= 0 || height > 8192)
     return null;
-  if (!(compression === 0) && !(compression === 3))
+  if (!setOf([0, 1, 2, 3]).o1(compression))
     return null;
   if (!setOf([1, 4, 8, 16, 24, 32]).o1(bpp))
+    return null;
+  if (compression === 1 && !(bpp === 8))
+    return null;
+  if (compression === 2 && !(bpp === 4))
     return null;
   var tmp;
   if (compression === 3 && bytes.length >= (paletteOffset + 12 | 0)) {
@@ -2238,6 +2242,9 @@ function decodeUnchecked($this, bytes) {
   if (compression === 3)
     paletteOffset = paletteOffset + 12 | 0;
   var palette = bpp <= 8 ? readPalette($this, bytes, paletteOffset, pixelOffset, bpp, headerSize === 12) : new Int32Array(0);
+  if (compression === 1 || compression === 2) {
+    return new DecodedImage(width, height, decodeRle($this, bytes, pixelOffset, width, height, topDown, bpp, palette));
+  }
   var stride = imul((imul(width, bpp) + 31 | 0) / 32 | 0, 4);
   var out = new Int32Array(imul(width, height));
   var yRead = 0;
@@ -2295,6 +2302,127 @@ function readPalette($this, bytes, offset, pixelOffset, bpp, core) {
     }
      while (inductionVariable < count);
   return colors;
+}
+function decodeRle($this, bytes, start, width, height, topDown, bpp, palette) {
+  var tmp = 0;
+  var tmp_0 = imul(width, height);
+  var tmp_1 = new Int32Array(tmp_0);
+  while (tmp < tmp_0) {
+    tmp_1[tmp] = argb(0, 0, 0);
+    tmp = tmp + 1 | 0;
+  }
+  var out = tmp_1;
+  var x = {_v: 0};
+  var y = {_v: topDown ? 0 : height - 1 | 0};
+  var i = start;
+  $l$loop_0: while (true) {
+    var tmp_2;
+    if ((i + 1 | 0) < bytes.length) {
+      var containsArg = y._v;
+      tmp_2 = -1 <= containsArg ? containsArg <= height : false;
+    } else {
+      tmp_2 = false;
+    }
+    if (!tmp_2) {
+      break $l$loop_0;
+    }
+    var count = bytes[i] & 255;
+    var value = bytes[i + 1 | 0] & 255;
+    i = i + 2 | 0;
+    if (!(count === 0)) {
+      if (bpp === 4) {
+        var high = true;
+        // Inline function 'kotlin.repeat' call
+        // Inline function 'kotlin.contracts.contract' call
+        var inductionVariable = 0;
+        if (inductionVariable < count)
+          do {
+            var index = inductionVariable;
+            inductionVariable = inductionVariable + 1 | 0;
+            // Inline function 'com.phosphor.skin.BmpDecoder.decodeRle.<anonymous>' call
+            decodeRle$put(width, x, height, y, out, palette, high ? value >> 4 & 15 : value & 15);
+            high = !high;
+          }
+           while (inductionVariable < count);
+      } else {
+        // Inline function 'kotlin.repeat' call
+        // Inline function 'kotlin.contracts.contract' call
+        var inductionVariable_0 = 0;
+        if (inductionVariable_0 < count)
+          do {
+            var index_0 = inductionVariable_0;
+            inductionVariable_0 = inductionVariable_0 + 1 | 0;
+            // Inline function 'com.phosphor.skin.BmpDecoder.decodeRle.<anonymous>' call
+            decodeRle$put(width, x, height, y, out, palette, value);
+          }
+           while (inductionVariable_0 < count);
+      }
+      continue $l$loop_0;
+    }
+    switch (value) {
+      case 0:
+        x._v = 0;
+        y._v = y._v + (topDown ? 1 : -1) | 0;
+        break;
+      case 1:
+        return out;
+      case 2:
+        if ((i + 1 | 0) >= bytes.length)
+          return out;
+        var dx = bytes[i] & 255;
+        var dy = bytes[i + 1 | 0] & 255;
+        i = i + 2 | 0;
+        x._v = x._v + dx | 0;
+        y._v = y._v + (topDown ? dy : -dy | 0) | 0;
+        break;
+      default:
+        var pixels = value;
+        if (bpp === 4) {
+          var byte = 0;
+          var have = false;
+          var inductionVariable_1 = 0;
+          if (inductionVariable_1 < pixels)
+            do {
+              var n = inductionVariable_1;
+              inductionVariable_1 = inductionVariable_1 + 1 | 0;
+              if (!have) {
+                if (i >= bytes.length)
+                  return out;
+                byte = bytes[i] & 255;
+                i = i + 1 | 0;
+                decodeRle$put(width, x, height, y, out, palette, byte >> 4 & 15);
+                have = true;
+              } else {
+                decodeRle$put(width, x, height, y, out, palette, byte & 15);
+                have = false;
+              }
+            }
+             while (inductionVariable_1 < pixels);
+          var used = (pixels + 1 | 0) / 2 | 0;
+          if ((used % 2 | 0) === 1 && i < bytes.length) {
+            i = i + 1 | 0;
+          }
+        } else {
+          var inductionVariable_2 = 0;
+          if (inductionVariable_2 < pixels)
+            do {
+              var n_0 = inductionVariable_2;
+              inductionVariable_2 = inductionVariable_2 + 1 | 0;
+              if (i >= bytes.length)
+                return out;
+              decodeRle$put(width, x, height, y, out, palette, bytes[i] & 255);
+              i = i + 1 | 0;
+            }
+             while (inductionVariable_2 < pixels);
+          if ((pixels % 2 | 0) === 1 && i < bytes.length) {
+            i = i + 1 | 0;
+          }
+        }
+
+        break;
+    }
+  }
+  return out;
 }
 function unpackIndexed($this, bytes, row, out, dest, width, bpp, palette) {
   var x = 0;
@@ -2400,6 +2528,31 @@ function u32($this, b, o) {
 }
 function i32($this, b, o) {
   return u32($this, b, o);
+}
+function decodeRle$put($width, x, $height, y, out, $palette, index) {
+  var tmp;
+  var containsArg = x._v;
+  if (0 <= containsArg ? containsArg < $width : false) {
+    var containsArg_0 = y._v;
+    tmp = 0 <= containsArg_0 ? containsArg_0 < $height : false;
+  } else {
+    tmp = false;
+  }
+  if (tmp) {
+    var tmp_0 = imul(y._v, $width) + x._v | 0;
+    // Inline function 'kotlin.collections.getOrElse' call
+    var index_0 = index & 255;
+    // Inline function 'kotlin.contracts.contract' call
+    var tmp_1;
+    if (0 <= index_0 ? index_0 <= ($palette.length - 1 | 0) : false) {
+      tmp_1 = $palette[index_0];
+    } else {
+      // Inline function 'com.phosphor.skin.BmpDecoder.decodeRle.put.<anonymous>' call
+      tmp_1 = argb(0, 0, 0);
+    }
+    out[tmp_0] = tmp_1;
+  }
+  x._v = x._v + 1 | 0;
 }
 function BmpDecoder() {
 }
