@@ -1,0 +1,10 @@
+Ampinator is free software under the GNU General Public License, version 3 or later.
+Source: https://github.com/neonprecinct/ampinator
+
+The browser build links projectM 4.1.4 (tag v4.1.4) as WebAssembly.
+projectM is the GNU Lesser General Public License, version 2.1 or later.
+https://github.com/projectM-visualizer/projectm/releases/tag/v4.1.4
+tools/build_projectm_wasm.sh rebuilds that wasm from the tag.
+projectm-eval, vendored by that tag, is the MIT license.
+
+The skins and .milk presets served with this page are the ones already in this repository.

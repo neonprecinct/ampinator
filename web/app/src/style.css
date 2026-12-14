@@ -1,0 +1,196 @@
+:root {
+  --bg: #0a0a0c;
+  --field: #14161a;
+  --line: #2a2e36;
+  --ink: #e4e6ea;
+  --dim: #8e939c;
+  --amber: #ffb030;
+  color: var(--ink);
+  background: var(--bg);
+  font-family: ui-monospace, "Cascadia Mono", "Segoe UI Mono", monospace;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #000;
+  overflow: hidden;
+}
+
+#stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+
+#skin {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  touch-action: none;
+}
+
+#vis-host {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+  background: #000;
+}
+
+#vis {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#handles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.handle {
+  position: absolute;
+  pointer-events: auto;
+  cursor: grab;
+  box-sizing: border-box;
+  border-left: 3px solid var(--amber);
+  background: rgba(10, 10, 12, 0.35);
+}
+
+.handle:active { cursor: grabbing; }
+
+#menu, #library {
+  position: absolute;
+  z-index: 4;
+  background: var(--bg);
+  color: var(--ink);
+  border: 2px solid var(--amber);
+  box-sizing: border-box;
+}
+
+#menu {
+  min-width: 240px;
+  max-width: min(420px, calc(100% - 16px));
+  padding: 8px;
+}
+
+#menu button, #library button, .row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--field);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  margin: 4px 0;
+  font: inherit;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+#menu button:hover, #library button:hover, .row:hover {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+
+#library {
+  inset: 0;
+  z-index: 5;
+  overflow: auto;
+  padding: 28px;
+  border: 0;
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.top h1 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.14em;
+  color: var(--amber);
+  font-weight: 500;
+}
+
+.actions { display: flex; gap: 12px; }
+.actions button { width: auto; color: var(--amber); border-color: var(--amber); }
+
+.tabs { display: flex; gap: 22px; margin-bottom: 16px; }
+.tabs button {
+  width: auto;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--dim);
+  padding: 4px 0 8px;
+  margin: 0;
+}
+.tabs button.on { color: var(--amber); border-bottom-color: var(--amber); }
+
+.drop {
+  border: 1px dashed var(--amber);
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  letter-spacing: 0.06em;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+  gap: 20px;
+}
+
+.card {
+  background: var(--field);
+  border: 1px solid var(--line);
+  padding: 10px;
+  cursor: pointer;
+}
+.card.on { border: 2px solid var(--amber); }
+.card canvas { width: 100%; height: auto; image-rendering: pixelated; display: block; }
+.card .name { margin-top: 8px; font-size: 12px; letter-spacing: 0.08em; }
+.card.on .name { color: var(--amber); }
+
+.list .row { display: flex; justify-content: space-between; gap: 12px; }
+.list .meta { color: var(--dim); }
+
+.foot { margin-top: 18px; color: var(--dim); letter-spacing: 0.06em; font-size: 12px; }
+
+#fullscreen[hidden] {
+  display: none;
+}
+
+#fullscreen:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  background: #000;
+  display: grid;
+}
+
+#fullscreen canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.error {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 9;
+  color: var(--amber);
+  background: var(--bg);
+  padding: 8px 10px;
+  border: 1px solid var(--amber);
+  max-width: 40ch;
+}

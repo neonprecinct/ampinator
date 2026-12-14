@@ -1,0 +1,141 @@
+Ampinator 1.1.12
+Ampinator itself is free software under the GNU General Public License,
+version 3 or later (GPL-3.0-or-later). The full license is the file
+LICENSE in this repository:
+
+https://github.com/neonprecinct/ampinator
+
+This screen is the notices for Ampinator and for the pieces it ships with.
+Third-party libraries keep their own licenses, which follow.
+
+FFmpeg (LGPL 2.1)
+libffmpegJNI.so decodes WMA. It statically includes FFmpeg built from the
+release/6.0 branch, commit 573f2b81ebd97da81def2ba762e81b0328547004, plus
+one change in libavutil/tx_template.c that drops FFT sizes above 65536 so
+the library does not reserve multi-megabyte tables this player never uses.
+That change is tools/ffmpeg-tx-cap.patch. The build is LGPL only: configure
+is not passed --enable-gpl or --enable-nonfree. Enabled pieces are the
+wmav1, wmav2, wmapro, and wmalossless decoders, the ASF demuxer, and
+avcodec, avformat, avutil, and swresample. Everything else is disabled.
+Built with Android NDK 28.2.13676358 for arm64-v8a, armeabi-v7a, and
+x86_64, with -Wl,-z,max-page-size=16384. The scripts are
+tools/build_ffmpeg.sh and tools/link_ffmpeg_jni.sh.
+
+Upstream source for that commit:
+https://github.com/FFmpeg/FFmpeg
+https://github.com/FFmpeg/FFmpeg/commit/573f2b81ebd97da81def2ba762e81b0328547004
+
+Because FFmpeg is linked into libffmpegJNI.so, replacing the decoder means
+rebuilding that library and swapping the file. Corresponding source for
+the binary in this app is the FFmpeg commit above, tools/ffmpeg-tx-cap.patch,
+the JNI sources under app/src/main/cpp/ffmpeg/ that Ampinator wrote
+(ffmpeg_asf.cc, ffmpeg_asf.h, and ffmpeg_asf_jni.cc), and the two build
+scripts. tools/fetch_native_sources.sh clones that commit and applies the
+patch. The Media3 JNI file ffmpeg_jni.cc stays under the Apache License 2.0.
+
+projectM 4.1.4
+libprojectM and libprojectM-playlist render .milk presets. They are
+GNU Lesser General Public License 2.1 or later. Ampinator links them as
+shared libraries (libprojectM-4.so and libprojectM-4-playlist.so) for
+arm64-v8a, armeabi-v7a, and x86_64, so a modified copy of those libraries
+can be swapped in. They were built from the v4.1.4 tag
+(commit d0caed9554ef8870cd76be3f6014b4b058bd14d2) with the projectm-eval
+commit that tag vendors (ee180a2473c12856fd25dc754bafdab7e843cc7a),
+plus one Ampinator change: the first shader error that projectM would
+otherwise swallow is stored and handed to the player so a broken preset
+can be skipped. That change is tools/projectm-phosphor-shader-failure.patch
+(ShaderFailure.cpp and the catch sites in FinalComposite.cpp and
+PerPixelMesh.cpp). The libraries were built with Android NDK
+28.2.13676358, OpenGL ES on, SDL off, tests off, and
+-Wl,-z,max-page-size=16384. The build script is tools/build_projectm.sh.
+tools/fetch_native_sources.sh clones that commit and applies the patch.
+
+Upstream source for that commit:
+https://github.com/projectM-visualizer/projectm
+https://github.com/projectM-visualizer/projectm/releases/tag/v4.1.4
+https://github.com/projectM-visualizer/projectm/commit/d0caed9554ef8870cd76be3f6014b4b058bd14d2
+
+Corresponding source for these binaries is that projectM commit, the
+vendored projectm-eval sources at the commit below, the Ampinator patch,
+and tools/build_projectm.sh. It is the source that matches these binaries,
+not an unmodified checkout of the tag.
+
+projectm-eval
+Used inside the projectM build, at commit
+ee180a2473c12856fd25dc754bafdab7e843cc7a. MIT License.
+Copyright 2023 The projectM Team.
+https://github.com/projectM-visualizer/projectm-eval
+https://github.com/projectM-visualizer/projectm-eval/commit/ee180a2473c12856fd25dc754bafdab7e843cc7a
+The MIT text follows.
+
+Written offer
+The corresponding source described above is published at
+
+https://github.com/neonprecinct/ampinator
+
+It stays available from that repository while binaries of this app are
+offered, and for at least three years after. A copy is also available
+from the developer on request at ampinator@agentmail.to, or by opening an issue at https://github.com/neonprecinct/ampinator/issues. The FFmpeg LGPL 2.1 text
+and the projectM LGPL 2.1 text follow this notice.
+
+Preset 00
+"Geiss & Sperl - Feedback (projectM idle HDR mix)", the startup preset
+built into projectM 4.1.4. It draws the projectM logo from images embedded
+in that library. The preset text and those images ship with projectM under
+the same LGPL-2.1-or-later terms. In the player it is labeled with the
+projectM name so the credit stays attached to the picture.
+
+Presets 34 through 40
+Ampinator Tunnel, Liquid Aurora, Fractal Bloom, Cosmic Oscilloscope,
+Neon Bubblegum, Tick-Tock Glow, and Pastel Sparkle were added in this
+repository. They are not part of any third-party preset pack shipped
+with the app. They have no separate upstream license header.
+
+No third-party texture pack is bundled. A preset that asks for a missing
+image gets a black pixel. You can import your own .milk files from the
+preset menu. Those files stay in this app's private storage.
+
+Scopes
+The .avs reader accepts the classic preset header and the builtin effect
+ids. The header bytes are a file-format identifier. They are not shown as
+a name in the interface. The effects that run here — Effect List, Clear
+Screen, Fade Out, Blur, Movement, and Superscope — are an original
+implementation. The expression language is a small original subset of EEL.
+Format notes were checked against the MIT-licensed AVS File Decoder by
+grandchild (https://github.com/grandchild/AVS-File-Decoder). That project's
+code is not included.
+
+Plasma Drift
+Original. A warping feedback picture. It does not contain anyone else's
+visualizer code.
+
+Morning Route
+Original. A pixel street scene. The picture is not taken from another game.
+
+AndroidX, Media3, Kotlin
+Apache License 2.0. Versions in this build: AndroidX core 1.15.0,
+activity 1.9.3, datastore 1.1.1, documentfile 1.0.1, Media3 ExoPlayer and
+media session 1.5.1, kotlinx-coroutines 1.9.0. Copyright for those
+projects is held by the Android Open Source Project and by JetBrains,
+as stated in their own distributions. The Apache text follows once.
+
+libc++_shared
+From Android NDK 28.2.13676358. Apache License 2.0 with LLVM Exceptions.
+The NDK's LLVM notice follows.
+
+Fonts and icons
+No third-party font files are shipped. Playlist and window text use each
+skin's bitmap font. Glyphs drawn by the skin generators are defined in
+tools/generate_skins.py on the classic 5 by 6 cell grid. The launcher
+and notification icons are an original letter P.
+
+Skins
+Ampinator Mine and Ember are generated by tools/generate_skins.py.
+XT 5160 is generated by tools/generate_xt_skin.py. The other bundled
+skin files carry their own readme.txt. This app does not include another
+player's default skin. Classic skin files (.wsz) you already have can
+be imported.
+
+Sprite coordinates for the classic skin layout were checked against the
+MIT-licensed Webamp player (https://github.com/captbaritone/webamp).
+Webamp's source is not included.

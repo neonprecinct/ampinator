@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0A0A0C" />
+    <meta name="application-name" content="Ampinator" />
+    <title>Ampinator</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icon-192.png" />
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="skin"></canvas>
+      <div id="vis-host"><canvas id="vis"></canvas></div>
+      <div id="handles"></div>
+      <div id="menu" hidden></div>
+      <div id="library" hidden></div>
+      <div id="fullscreen" hidden></div>
+    </div>
+    <input id="file-input" type="file" multiple hidden />
+    <input id="folder-input" type="file" webkitdirectory hidden />
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,149 @@
+diff --git a/src/libprojectM/MilkdropPreset/FinalComposite.cpp b/src/libprojectM/MilkdropPreset/FinalComposite.cpp
+index 549c950..c25a40e 100644
+--- a/src/libprojectM/MilkdropPreset/FinalComposite.cpp
++++ b/src/libprojectM/MilkdropPreset/FinalComposite.cpp
+@@ -8,6 +8,8 @@
+ #include <iostream>
+ #endif
+ 
++extern "C" void projectm_note_shader_failure(const char* message);
++
+ namespace libprojectM {
+ namespace MilkdropPreset {
+ 
+@@ -54,11 +56,10 @@ void FinalComposite::LoadCompositeShader(const PresetState& presetState)
+             }
+             catch (Renderer::ShaderException& ex)
+             {
++                projectm_note_shader_failure(ex.message().c_str());
+ #ifdef MILKDROP_PRESET_DEBUG
+                 std::cerr << "[Composite Shader] Error loading composite warp shader code:" << ex.message() << std::endl;
+                 std::cerr << "[Composite Shader] Using fallback shader." << std::endl;
+-#else
+-                (void)ex; // silence unused parameter warning
+ #endif
+                 // Fall back to default shader
+                 m_compositeShader = std::make_unique<MilkdropShader>(MilkdropShader::ShaderType::CompositeShader);
+@@ -100,16 +101,23 @@ void FinalComposite::CompileCompositeShader(PresetState& presetState)
+         }
+         catch (Renderer::ShaderException& ex)
+         {
++            projectm_note_shader_failure(ex.message().c_str());
+ #ifdef MILKDROP_PRESET_DEBUG
+             std::cerr << "[Composite Shader] Error compiling composite warp shader code:" << ex.message() << std::endl;
+             std::cerr << "[Composite Shader] Using fallback shader." << std::endl;
+-#else
+-                (void)ex; // silence unused parameter warning
+ #endif
+-            // Fall back to default shader
+-            m_compositeShader = std::make_unique<MilkdropShader>(MilkdropShader::ShaderType::CompositeShader);
+-            m_compositeShader->LoadCode(defaultCompositeShader);
+-            m_compositeShader->LoadTexturesAndCompile(presetState);
++            // Fall back to default shader. A failure there is recorded too
++            // and must not escape this function.
++            try
++            {
++                m_compositeShader = std::make_unique<MilkdropShader>(MilkdropShader::ShaderType::CompositeShader);
++                m_compositeShader->LoadCode(defaultCompositeShader);
++                m_compositeShader->LoadTexturesAndCompile(presetState);
++            }
++            catch (Renderer::ShaderException& fallback)
++            {
++                projectm_note_shader_failure(fallback.message().c_str());
++            }
+         }
+     }
+ }
+diff --git a/src/libprojectM/MilkdropPreset/PerPixelMesh.cpp b/src/libprojectM/MilkdropPreset/PerPixelMesh.cpp
+index 8f0f49a..c88ad30 100644
+--- a/src/libprojectM/MilkdropPreset/PerPixelMesh.cpp
++++ b/src/libprojectM/MilkdropPreset/PerPixelMesh.cpp
+@@ -13,6 +13,8 @@
+ #include <iostream>
+ #endif
+ 
++extern "C" void projectm_note_shader_failure(const char* message);
++
+ namespace libprojectM {
+ namespace MilkdropPreset {
+ 
+@@ -77,10 +79,9 @@ void PerPixelMesh::LoadWarpShader(const PresetState& presetState)
+             }
+             catch (Renderer::ShaderException& ex)
+             {
++                projectm_note_shader_failure(ex.message().c_str());
+ #ifdef MILKDROP_PRESET_DEBUG
+                 std::cerr << "[Warp Shader] Error loading warp shader code:" << ex.message() << std::endl;
+-#else
+-                (void)ex; // silence unused parameter warning
+ #endif
+                 m_warpShader.reset();
+             }
+@@ -101,10 +102,9 @@ void PerPixelMesh::CompileWarpShader(PresetState& presetState)
+         }
+         catch (Renderer::ShaderException& ex)
+         {
++            projectm_note_shader_failure(ex.message().c_str());
+ #ifdef MILKDROP_PRESET_DEBUG
+             std::cerr << "[Warp Shader] Error compiling warp shader code:" << ex.message() << std::endl;
+-#else
+-            (void)ex; // silence unused parameter warning
+ #endif
+             m_warpShader.reset();
+         }
+diff --git a/src/libprojectM/Renderer/CMakeLists.txt b/src/libprojectM/Renderer/CMakeLists.txt
+index 672c026..5fa8805 100644
+--- a/src/libprojectM/Renderer/CMakeLists.txt
++++ b/src/libprojectM/Renderer/CMakeLists.txt
+@@ -49,6 +49,7 @@ add_library(Renderer OBJECT
+         Sampler.hpp
+         Shader.cpp
+         Shader.hpp
++        ShaderFailure.cpp
+         Texture.cpp
+         Texture.hpp
+         TextureAttachment.cpp
+diff --git a/src/libprojectM/Renderer/ShaderFailure.cpp b/src/libprojectM/Renderer/ShaderFailure.cpp
+new file mode 100644
+index 0000000..57437b6
+--- /dev/null
++++ b/src/libprojectM/Renderer/ShaderFailure.cpp
+@@ -0,0 +1,38 @@
++#include <cstring>
++#include <mutex>
++#include <string>
++
++// Phosphor records the first shader error that projectM would otherwise
++// swallow when it falls back to a default shader. The JNI layer reads it
++// once and drops the preset. Only the first message is kept until taken.
++
++namespace {
++std::mutex g_mutex;
++std::string g_failure;
++}
++
++extern "C" __attribute__((visibility("default"))) void projectm_note_shader_failure(const char* message)
++{
++    if (message == nullptr || message[0] == '\0')
++    {
++        return;
++    }
++    std::lock_guard<std::mutex> lock(g_mutex);
++    if (g_failure.empty())
++    {
++        g_failure.assign(message);
++    }
++}
++
++extern "C" __attribute__((visibility("default"))) char* projectm_take_shader_failure()
++{
++    std::lock_guard<std::mutex> lock(g_mutex);
++    if (g_failure.empty())
++    {
++        return nullptr;
++    }
++    auto* out = new char[g_failure.size() + 1];
++    std::memcpy(out, g_failure.c_str(), g_failure.size() + 1);
++    g_failure.clear();
++    return out;
++}
