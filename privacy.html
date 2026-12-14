@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ampinator privacy policy</title>
+<style>
+  body { font-family: Georgia, serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #1a1a1a; background: #f7f6f2; }
+  h1 { font-size: 1.6rem; }
+  h2 { font-size: 1.15rem; margin-top: 1.6rem; }
+</style>
+</head>
+<body>
+<h1>Ampinator privacy policy</h1>
+<p><strong>Last updated:</strong> 7 November 2026<br>
+<strong>App:</strong> Ampinator, Android package <code>com.phosphor.player</code><br>
+<strong>Contact:</strong> ampinator@agentmail.to, or open an issue at https://github.com/neonprecinct/ampinator/issues<br>
+<strong>Published at:</strong> https://neonprecinct.github.io/ampinator/privacy.html</p>
+<p>Ampinator is a music player. It plays audio files that are already on your device, draws skins, and draws a visualizer from the music it is playing.</p>
+<h2>What the app does not do</h2>
+<ul>
+<li>The app does not request the internet permission. It does not connect to a server, and it does not download skins, presets, or updates by itself.</li>
+<li>The playback library (Media3) declares a normal permission that only reports whether a network is connected. Ampinator does not use that check to send music, titles, or settings anywhere.</li>
+<li>The app does not have an account, analytics, advertising, or a crash-reporting SDK.</li>
+<li>The app does not sell personal information. It does not share personal information with anyone.</li>
+<li>The app does not read your contacts, location, photos, or SMS.</li>
+</ul>
+<h2>Music on your device</h2>
+<p>Ampinator asks for permission to read audio files so it can list and play them. That library stays on the device. The app does not upload songs, titles, or artwork.</p>
+<p>On Android 12 and older it uses the storage permission limited to those versions. On Android 13 and newer it uses the permission to read audio. It does not ask for all-files access.</p>
+<h2>Visualizer</h2>
+<p>The skin's small analyzer can read the audio Ampinator itself is playing, so the bars and scope move with the song. Android labels that permission as microphone access. Ampinator uses it only for this app's own playback, only while a song is playing and the screen is on, and only after you tap Allow. It does not record a file, and it does not listen to the microphone for calls or other apps. If you tap Not now, the analyzer stays off and the rest of the player works.</p>
+<p>The larger visualizer (presets, scopes, Plasma Drift, Morning Route) uses the player's own audio buffer. It does not use the microphone permission.</p>
+<h2>What is stored on the device</h2>
+<p>Ampinator saves your queue, equalizer, skin choice, and settings in the app's private storage. Imported skin files and imported <code>.milk</code> presets are copied there too. Android backup may include that app data if you have backup turned on for the phone. The backup is the phone's backup, not an Ampinator account.</p>
+<h2>Notifications</h2>
+<p>While music is playing, Android shows a playback notification. That is the foreground service for media playback. It is there so the song keeps playing when the screen is off.</p>
+<h2>Children</h2>
+<p>Ampinator is a general music player. It does not knowingly collect personal information from children.</p>
+<h2>Changes</h2>
+<p>If this policy changes, the updated date above will change, the in-app Privacy screen will show the new text, and the page at https://neonprecinct.github.io/ampinator/privacy.html should be updated at the same time.</p>
+<h2>Contact</h2>
+<p>Questions about this policy go to ampinator@agentmail.to, or open an issue at https://github.com/neonprecinct/ampinator/issues.</p>
+</body>
+</html>
