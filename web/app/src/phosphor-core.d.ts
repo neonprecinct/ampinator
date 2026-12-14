@@ -62,6 +62,14 @@ declare module "phosphor-core" {
     learnDuration(index: number, ms: number): void;
     markUnplayable(index: number): void;
     move(from: number, to: number): void;
+    selectAll(): void;
+    selectNone(): void;
+    invertSelection(): void;
+    removeSelected(): void;
+    cropPlaylist(): void;
+    clearPlaylist(): void;
+    removeDuplicates(): void;
+    sortByTitle(): void;
     trackCount(): number;
     track(index: number): TrackView;
     currentIndex(): number;

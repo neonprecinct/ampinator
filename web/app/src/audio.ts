@@ -51,7 +51,12 @@ export class Engine {
   async unlock(): Promise<void> {
     if (this.ctx.state !== "running") await this.ctx.resume();
     if (!this.tap) {
-      await this.ctx.audioWorklet.addModule("/pcm-tap.js");
+      try {
+        await this.ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}pcm-tap.js`);
+      } catch (err) {
+        console.warn("pcm tap unavailable", err);
+        return;
+      }
       this.tap = new AudioWorkletNode(this.ctx, "pcm-tap");
       this.volume.connect(this.tap);
       this.tap.port.onmessage = (event: MessageEvent<Float32Array>) => {

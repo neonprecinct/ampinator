@@ -377,6 +377,40 @@ async function activate(spot: Spot) {
     case "PL_TRACK":
       await startIndex(spot.extra, false);
       break;
+    case "PL_ADD":
+      openButtonMenu(spot, [
+        ["ADD FILE", () => { fileInput.accept = "audio/*"; fileInput.click(); }],
+        ["ADD FOLDER", () => void openFolder()],
+      ]);
+      break;
+    case "PL_REM":
+      openButtonMenu(spot, [
+        ["REMOVE ALL", () => editPlaylist(() => player.clearPlaylist())],
+        ["CROP", () => editPlaylist(() => player.cropPlaylist())],
+        ["REMOVE SELECTED", () => editPlaylist(() => player.removeSelected())],
+        ["REMOVE DUPLICATES", () => editPlaylist(() => player.removeDuplicates())],
+      ]);
+      break;
+    case "PL_SEL":
+      openButtonMenu(spot, [
+        ["INVERT", () => editPlaylist(() => player.invertSelection())],
+        ["SELECT NONE", () => editPlaylist(() => player.selectNone())],
+        ["SELECT ALL", () => editPlaylist(() => player.selectAll())],
+      ]);
+      break;
+    case "PL_MISC":
+      openButtonMenu(spot, [
+        ["SORT BY TITLE", () => editPlaylist(() => player.sortByTitle())],
+        ["FILE INFO", () => showFileInfo(spot)],
+      ]);
+      break;
+    case "PL_LIST":
+      openButtonMenu(spot, [
+        ["NEW LIST", () => editPlaylist(() => player.clearPlaylist())],
+        ["SAVE LIST", () => savePlaylist()],
+        ["LOAD LIST", () => { fileInput.accept = "audio/*,.m3u"; fileInput.click(); }],
+      ]);
+      break;
     default:
       break;
   }
@@ -549,8 +583,64 @@ function closeMenu() {
   menu.hidden = true;
 }
 
-function renderMenu() {
+function editPlaylist(change: () => void) {
+  change();
+  if (player.status() !== "PLAYING") engine.stop();
+  draw();
+}
+
+function savePlaylist() {
+  const lines = ["#EXTM3U"];
+  for (let i = 0; i < player.trackCount(); i++) {
+    const track = player.track(i);
+    lines.push(`#EXTINF:${Math.round(track.durationMs / 1000)},${track.artist ? track.artist + " - " : ""}${track.title}`);
+    lines.push(track.title);
+  }
+  const blob = new Blob([lines.join("\n") + "\n"], { type: "audio/x-mpegurl" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "playlist.m3u";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+function showFileInfo(spot: Spot) {
+  const track = player.track(player.currentIndex());
+  const lines = track.index < 0
+    ? ["NOTHING PLAYING"]
+    : [track.title, track.artist || "UNKNOWN ARTIST", track.album || "UNKNOWN ALBUM"];
+  openButtonMenu(spot, lines.map((line) => [line, () => undefined]));
+}
+
+function openButtonMenu(spot: Spot, rows: [string, () => void][]) {
+  showMenu(spot.left, Math.max(8, spot.top - 28 - rows.length * 48), [...rows, ["CLOSE", () => undefined]]);
+}
+
+let menuReplaced = false;
+
+function showMenu(left: number, top: number, rows: [string, () => void][]) {
+  menuReplaced = true;
+  menuOpen = true;
+  menu.hidden = false;
+  menu.style.left = `${Math.max(8, Math.min(left, window.innerWidth - 280))}px`;
+  menu.style.top = `${Math.max(8, Math.min(top, window.innerHeight - 48))}px`;
   menu.replaceChildren();
+  for (const [label, action] of rows) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.textContent = label;
+    el.addEventListener("click", (event) => {
+      event.stopPropagation();
+      menuReplaced = false;
+      action();
+      if (!menuReplaced) closeMenu();
+      draw();
+    });
+    menu.append(el);
+  }
+}
+
+function renderMenu() {
   const rows: [string, () => void][] = [
     ["OPEN FILES", () => { fileInput.accept = "audio/*,.wsz,.milk,.m3u"; fileInput.click(); }],
     ["OPEN FOLDER", () => void openFolder()],
@@ -559,21 +649,12 @@ function renderMenu() {
     ["PRESET " + (presets[presetIndex]?.name ?? "NONE"), () => loadPreset(presetIndex + 1)],
     ["PREVIOUS PRESET", () => loadPreset(presetIndex - 1)],
     ["REPEAT " + player.repeatMode(), () => { player.cycleRepeat(); renderMenu(); }],
-    ["LICENSES", () => { location.href = "/licenses.txt"; }],
-    ["CLOSE", () => closeMenu()],
+    ["LICENSES", () => { location.href = `${import.meta.env.BASE_URL}licenses.txt`; }],
+    ["CLOSE", () => undefined],
   ];
-  for (const [label, action] of rows) {
-    const el = document.createElement("button");
-    el.type = "button";
-    el.textContent = label;
-    el.addEventListener("click", (event) => {
-      event.stopPropagation();
-      action();
-      if (label !== "REPEAT " + player.repeatMode() && !label.startsWith("PRESET") && !label.startsWith("PREVIOUS")) closeMenu();
-      draw();
-    });
-    menu.append(el);
-  }
+  const anchorTop = Number.parseFloat(menu.style.top || "8");
+  const anchorLeft = Number.parseFloat(menu.style.left || "8");
+  showMenu(anchorLeft, anchorTop, rows);
 }
 
 async function toggleFull() {

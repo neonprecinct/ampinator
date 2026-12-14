@@ -220,6 +220,15 @@ class WebPlayer {
 
     fun move(from: Int, to: Int) = playlist.move(from, to)
 
+    fun selectAll() = playlist.selectAll()
+    fun selectNone() = playlist.selectNone()
+    fun invertSelection() = playlist.invertSelection()
+    fun removeSelected() = playlist.removeSelected()
+    fun cropPlaylist() = playlist.crop()
+    fun clearPlaylist() = playlist.clear()
+    fun removeDuplicates() = playlist.removeDuplicates()
+    fun sortByTitle() = playlist.sortBy { it.title }
+
     fun trackCount(): Int = playlist.tracks().size
 
     fun track(index: Int): TrackView {
