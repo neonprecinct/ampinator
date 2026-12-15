@@ -200,9 +200,10 @@ interface Settings {
 
 let saveTimer = 0;
 let saveChain: Promise<void> = Promise.resolve();
+let readyToSave = false;
 
 function remember() {
-  if (restoring) return;
+  if (restoring || !readyToSave) return;
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     saveChain = saveChain.then(() => saveSettings()).catch(() => undefined);
@@ -210,7 +211,7 @@ function remember() {
 }
 
 function rememberNow() {
-  if (restoring) return;
+  if (restoring || !readyToSave) return;
   window.clearTimeout(saveTimer);
   saveChain = saveChain.then(() => saveSettings()).catch(() => undefined);
 }
@@ -317,6 +318,7 @@ async function boot() {
     presetIndex = tunnel >= 0 ? tunnel : 0;
     if (presets[presetIndex]) milk.load(presets[presetIndex].text);
     await restoreSaved();
+    readyToSave = true;
     library.setPresets(presetItems());
     draw();
     await ensureVis();

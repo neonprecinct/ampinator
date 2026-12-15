@@ -154,10 +154,6 @@ export class LibraryView {
     input.type = "search";
     input.placeholder = "SEARCH SONGS, ARTISTS, ALBUMS";
     input.value = query;
-    input.addEventListener("input", () => {
-      this.query = input.value;
-      this.render();
-    });
     const label = document.createElement("label");
     label.className = "sort";
     label.textContent = "SORT";
@@ -187,30 +183,11 @@ export class LibraryView {
     const thead = document.createElement("thead");
     thead.append(head);
     const body = document.createElement("tbody");
-    const rows = this.filteredSongs().sort((a, b) => compareSongs(a, b, sort));
-    rows.forEach((song, index) => {
-      const tr = document.createElement("tr");
-      const playing = song.uri === this.currentUri;
-      if (playing) tr.className = "on";
-      tr.append(
-        cell(String(index + 1)),
-        cell((playing ? "▶ " : "") + song.title),
-        cell(song.artist || ""),
-        cell(song.album || ""),
-        cell(song.folder || ""),
-        cell(formatTime(song.durationMs)),
-      );
-      tr.addEventListener("click", () => this.onSong(song));
-      body.append(tr);
+    this.fillSongRows(body, sort);
+    input.addEventListener("input", () => {
+      this.query = input.value;
+      this.fillSongRows(body, sort);
     });
-    if (!rows.length) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 6;
-      td.textContent = "ADD FILES OR OPEN A FOLDER";
-      tr.append(td);
-      body.append(tr);
-    }
     table.append(thead, body);
     wrap.append(tools, table);
     return wrap;
@@ -223,12 +200,19 @@ export class LibraryView {
     input.className = "search-wide";
     input.placeholder = tab === "albums" ? "SEARCH ALBUMS" : tab === "artists" ? "SEARCH ARTISTS" : "SEARCH FOLDERS";
     input.value = query;
+    const results = document.createElement("div");
     input.addEventListener("input", () => {
       this.query = input.value;
-      this.render();
+      this.fillGroups(results, tab, this.openGroup);
     });
-    wrap.append(input);
-    const needle = query.trim().toLowerCase();
+    wrap.append(input, results);
+    this.fillGroups(results, tab, openGroup);
+    return wrap;
+  }
+
+  private fillGroups(results: HTMLElement, tab: "albums" | "artists" | "folders", openGroup: string) {
+    results.replaceChildren();
+    const needle = this.query.trim().toLowerCase();
     for (const group of this.groups(tab)) {
       const hay = `${group.title} ${group.subtitle}`.toLowerCase();
       if (needle && !hay.includes(needle) && !group.songs.some((song) => song.title.toLowerCase().includes(needle))) continue;
@@ -286,9 +270,36 @@ export class LibraryView {
         });
         box.append(tracks);
       }
-      wrap.append(box);
+      results.append(box);
     }
-    return wrap;
+  }
+
+  private fillSongRows(body: HTMLElement, sort: SortKey) {
+    body.replaceChildren();
+    const rows = this.filteredSongs().sort((a, b) => compareSongs(a, b, sort));
+    rows.forEach((song, index) => {
+      const tr = document.createElement("tr");
+      const playing = song.uri === this.currentUri;
+      if (playing) tr.className = "on";
+      tr.append(
+        cell(String(index + 1)),
+        cell((playing ? "▶ " : "") + song.title),
+        cell(song.artist || ""),
+        cell(song.album || ""),
+        cell(song.folder || ""),
+        cell(formatTime(song.durationMs)),
+      );
+      tr.addEventListener("click", () => this.onSong(song));
+      body.append(tr);
+    });
+    if (!rows.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 6;
+      td.textContent = this.songs.length ? "NO MATCHES" : "ADD FILES OR OPEN A FOLDER";
+      tr.append(td);
+      body.append(tr);
+    }
   }
 
   private presetList(): HTMLElement {
