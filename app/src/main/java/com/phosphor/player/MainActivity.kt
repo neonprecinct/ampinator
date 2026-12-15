@@ -22,7 +22,6 @@ import android.os.PowerManager
 import android.os.StrictMode
 import android.os.SystemClock
 import android.util.Log
-import android.view.KeyEvent
 import android.widget.Toast
 import java.io.File
 import androidx.activity.ComponentActivity
@@ -357,7 +356,30 @@ class MainActivity : ComponentActivity() {
         setContentView(root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                onNavigateBack()
+                val connected = bridge
+                if (visPrompt && connected != null) {
+                    declineVis(connected)
+                    return
+                }
+                if (libraryOpen) {
+                    stepLibraryBack()
+                    return
+                }
+                if (menus.isNotEmpty()) {
+                    popMenu()
+                    return
+                }
+                if (plugins.fullscreen) {
+                    plugins.fullscreen = false
+                    applyPluginChrome()
+                    return
+                }
+                if (view.closeVisPane()) {
+                    return
+                }
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                isEnabled = true
             }
         })
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -367,41 +389,6 @@ class MainActivity : ComponentActivity() {
             insets
         }
         view.post { maybeShowIntro() }
-    }
-
-    /**
-     * Back and Escape close one layer, then leave the player on screen.
-     * The activity is not finished, so playback and the media notification keep going.
-     */
-    private fun onNavigateBack() {
-        val connected = bridge
-        if (visPrompt && connected != null) {
-            declineVis(connected)
-            return
-        }
-        if (libraryOpen) {
-            stepLibraryBack()
-            return
-        }
-        if (menus.isNotEmpty()) {
-            popMenu()
-            return
-        }
-        if (::plugins.isInitialized && plugins.fullscreen) {
-            plugins.fullscreen = false
-            applyPluginChrome()
-            return
-        }
-        if (::view.isInitialized && view.closeVisPane()) return
-        moveTaskToBack(true)
-    }
-
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
-            onNavigateBack()
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
     }
 
     override fun onNewIntent(intent: Intent) {
