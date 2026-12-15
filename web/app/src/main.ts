@@ -413,7 +413,13 @@ async function syncWake() {
   }
 }
 
-document.addEventListener("visibilitychange", () => void syncWake());
+document.addEventListener("visibilitychange", () => {
+  void syncWake();
+  if (document.visibilityState === "hidden") engine.handOff();
+  else engine.handBack();
+});
+document.addEventListener("freeze", () => engine.handOff());
+document.addEventListener("resume", () => engine.handBack());
 window.addEventListener("pointerdown", () => {
   if (engine.playing && !wakeSentinel) void syncWake();
 });
@@ -1183,11 +1189,11 @@ function androidChrome(): boolean {
   return /Android/i.test(navigator.userAgent) && /Chrome|CriOS/i.test(navigator.userAgent);
 }
 
-function holdPlayer() {
-  if (!androidChrome()) return;
+function armBackStack() {
+  if (!androidChrome() || layerCount() > 0) return;
   const state = history.state as { ampHold?: boolean; ampLayer?: number } | null;
-  if (state && (state.ampHold || state.ampLayer)) return;
-  history.pushState({ ampHold: true }, "");
+  if (state?.ampHold || state?.ampLayer) return;
+  for (let i = 0; i < 16; i++) history.pushState({ ampHold: true }, "");
 }
 
 function dismissLayer() {
@@ -1206,14 +1212,15 @@ window.addEventListener("popstate", () => {
     history.pushState({ ampLayer: layers }, "");
     return;
   }
-  if (closeTop()) {
-    layers = layerCount();
-    return;
-  }
-  holdPlayer();
+  if (closeTop()) layers = layerCount();
 });
 
-holdPlayer();
+window.addEventListener("pointerdown", () => {
+  armBackStack();
+  void engine.unlockSpeaker();
+}, true);
+window.addEventListener("touchstart", () => armBackStack(), { capture: true, passive: true });
+window.addEventListener("keydown", () => armBackStack(), true);
 
 function showFlyout(x: number, y: number, items: { label: string; on: boolean; run: () => void }[]) {
   flyout.hidden = false;
@@ -1369,7 +1376,21 @@ function syncSession() {
     artist: track.artist,
     album: track.album,
   });
-  navigator.mediaSession.playbackState = player.status() === "PLAYING" ? "playing" : "paused";
+  const playing = player.status() === "PLAYING";
+  navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+  const duration = player.durationMs() / 1000;
+  const position = Math.max(0, engine.positionMs() / 1000);
+  if (playing && duration > 0 && "setPositionState" in navigator.mediaSession) {
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate: 1,
+        position: Math.min(position, Math.max(0, duration - 0.1)),
+      });
+    } catch {
+      /* position is ahead of the duration the session has */
+    }
+  }
 }
 
 function showError(message: string) {

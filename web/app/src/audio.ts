@@ -11,6 +11,10 @@ export class Engine {
   readonly analyser: AnalyserNode;
   private tap: AudioWorkletNode | null = null;
   private source: AudioBufferSourceNode | null = null;
+  private speaker: HTMLAudioElement | null = null;
+  private speakerOn = false;
+  private speakerUnlocked = false;
+  private urls = new Map<string, string>();
   private buffers = new Map<string, AudioBuffer>();
   private sizes = new Map<string, number>();
   private pcm: Float32Array[] = [];
@@ -160,11 +164,67 @@ export class Engine {
   }
 
   async decode(uri: string, bytes: ArrayBuffer): Promise<void> {
-    const buffer = await this.ctx.decodeAudioData(bytes.slice(0));
+    const stored = bytes.slice(0);
+    const previous = this.urls.get(uri);
+    if (previous) URL.revokeObjectURL(previous);
+    this.urls.set(uri, URL.createObjectURL(new Blob([stored])));
+    const buffer = await this.ctx.decodeAudioData(stored.slice(0));
     this.buffers.set(uri, buffer);
     this.sizes.set(uri, bytes.byteLength);
     this.publishFormat(uri, buffer);
     this.player.learnDuration(this.indexOf(uri), Math.round(buffer.duration * 1000));
+  }
+
+  /** A tap has to start the element once. Later, the lock screen can resume it. */
+  async unlockSpeaker(): Promise<void> {
+    if (this.speakerUnlocked) return;
+    const audio = this.ensureSpeaker();
+    audio.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+    try {
+      await audio.play();
+      audio.pause();
+      this.speakerUnlocked = true;
+    } catch {
+      return;
+    }
+    audio.removeAttribute("src");
+    audio.load();
+  }
+
+  /** Chrome suspends Web Audio when the screen locks. An audio element keeps playing. */
+  handOff(): void {
+    if (!this.playing || this.speakerOn) return;
+    const url = this.urls.get(this.uri);
+    if (!url) return;
+    this.offset = this.positionSec();
+    this.stopSource();
+    const audio = this.ensureSpeaker();
+    const start = () => {
+      const duration = audio.duration;
+      if (Number.isFinite(duration) && duration > 0) {
+        audio.currentTime = Math.min(this.offset, Math.max(0, duration - 0.05));
+      }
+      audio.volume = Math.max(0, Math.min(1, this.player.volume() / 100));
+      void audio.play().then(() => {
+        this.playing = true;
+      }).catch(() => {
+        this.speakerOn = false;
+        if (document.visibilityState === "visible") this.playCurrent(this.uri === TONE);
+      });
+    };
+    this.speakerOn = true;
+    if (audio.src !== url) {
+      audio.src = url;
+      audio.addEventListener("loadedmetadata", start, { once: true });
+    } else start();
+  }
+
+  handBack(): void {
+    if (!this.speakerOn || !this.speaker) return;
+    this.offset = this.speaker.currentTime || this.offset;
+    this.speaker.pause();
+    this.speakerOn = false;
+    if (this.playing) this.playCurrent(this.uri === TONE);
   }
 
   private publishFormat(uri: string, buffer: AudioBuffer) {
@@ -208,14 +268,18 @@ export class Engine {
   }
 
   pause() {
-    if (!this.playing) return;
+    if (!this.playing && !this.speakerOn) return;
     this.offset = this.positionSec();
+    if (this.speaker) this.speaker.pause();
+    this.speakerOn = false;
     this.stopSource();
     this.playing = false;
   }
 
   stop() {
     this.offset = 0;
+    if (this.speaker) this.speaker.pause();
+    this.speakerOn = false;
     this.stopSource();
     this.playing = false;
   }
@@ -241,8 +305,28 @@ export class Engine {
   }
 
   private positionSec(): number {
+    if (this.speakerOn && this.speaker) return Math.max(0, this.speaker.currentTime || 0);
     if (!this.playing) return this.offset;
     return Math.max(0, this.ctx.currentTime - this.startedAt);
+  }
+
+  private ensureSpeaker(): HTMLAudioElement {
+    if (this.speaker) return this.speaker;
+    const audio = document.createElement("audio");
+    audio.preload = "auto";
+    audio.setAttribute("playsinline", "");
+    audio.style.display = "none";
+    document.body.append(audio);
+    audio.addEventListener("ended", () => {
+      if (!this.speakerOn) return;
+      this.speakerOn = false;
+      this.playing = false;
+      this.offset = 0;
+      this.player.onEnded();
+      if (this.player.status() === "PLAYING") this.playCurrent(this.uri === TONE);
+    });
+    this.speaker = audio;
+    return audio;
   }
 
   private stopSource() {
