@@ -95,6 +95,7 @@ window.addEventListener("contextmenu", (event) => {
   const onWell = event.target === skinCanvas && hit(event).control === "VISUALIZER";
   if (!overVis && !onWell) return;
   event.preventDefault();
+  closeMenu();
   openVisPresetMenu(event.clientX, event.clientY);
 });
 window.addEventListener("keydown", (event) => {
