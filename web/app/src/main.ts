@@ -2,7 +2,7 @@ import "./style.css";
 import { WebPlayer, type PlayerFrame, type RgbaImage, type Spot } from "phosphor-core";
 import { Engine } from "./audio";
 import { list, paint } from "./draw";
-import { idbGet, idbSet, songsFromList, titleFromName, unzip, walkDirectory, type Song } from "./files";
+import { extOf, idbGet, idbSet, peekDurationMs, readId3, songsFromList, titleFromName, unzip, walkDirectory, type Song } from "./files";
 import { LibraryView, type SkinCard } from "./library";
 import { Milk } from "./projectm";
 
@@ -642,8 +642,33 @@ async function enqueue(list: Song[], playNow: boolean) {
   }
   library.setSongs([...songs.values()]);
   draw();
+  void fillDetails(list);
   if (playNow && first >= 0) await startIndex(first, false);
   void hydrate(list);
+}
+
+async function fillDetails(list: Song[]) {
+  for (const song of list) {
+    if (extOf(song.uri) === "mp3") {
+      const head = new Uint8Array(await song.file.slice(0, 128 * 1024).arrayBuffer());
+      const tags = readId3(head);
+      if (tags.title) song.title = tags.title;
+      if (tags.artist) song.artist = tags.artist;
+      if (tags.album) song.album = tags.album;
+    }
+    const index = trackIndex(song.uri);
+    const known = index >= 0 ? player.track(index).durationMs : 0;
+    if (known) song.durationMs = known;
+    else {
+      const ms = await peekDurationMs(song.file);
+      if (ms) {
+        song.durationMs = ms;
+        if (index >= 0) player.learnDuration(index, ms);
+      }
+    }
+    library.setSongs([...songs.values()]);
+    draw();
+  }
 }
 
 async function hydrate(list: Song[]) {

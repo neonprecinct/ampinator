@@ -154,17 +154,15 @@ export async function songsFromList(list: FileList | File[]): Promise<{ songs: S
     if (ext === "wsz") skins.push(file);
     else if (ext === "milk") milks.push(file);
     else if (isAudio(path)) {
-      const head = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
-      const tags = ext === "mp3" ? readId3(head) : {};
       const folder = path.includes("/") ? path.split("/").slice(0, -1).join("/") : "";
       songs.push({
         uri: path,
-        title: tags.title || titleFromName(path),
-        artist: tags.artist || "",
-        album: tags.album || "",
+        title: titleFromName(path),
+        artist: "",
+        album: "",
         folder,
         file,
-        durationMs: await peekDurationMs(file),
+        durationMs: 0,
       });
     }
   }
