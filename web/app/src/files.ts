@@ -78,13 +78,33 @@ export function titleFromName(name: string): string {
   return base.replace(/[_]+/g, " ").trim() || "Untitled";
 }
 
+let sharedDb: Promise<IDBDatabase> | null = null;
+let openDb: IDBDatabase | null = null;
+
 function db(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const req = indexedDB.open("phosphor", 1);
-    req.onupgradeneeded = () => req.result.createObjectStore("kv");
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-  });
+  if (openDb) return Promise.resolve(openDb);
+  if (!sharedDb) {
+    sharedDb = new Promise((resolve, reject) => {
+      const req = indexedDB.open("phosphor", 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+      };
+      req.onerror = () => {
+        sharedDb = null;
+        reject(req.error);
+      };
+      req.onsuccess = () => {
+        openDb = req.result;
+        openDb.onversionchange = () => {
+          openDb?.close();
+          openDb = null;
+          sharedDb = null;
+        };
+        resolve(openDb);
+      };
+    });
+  }
+  return sharedDb;
 }
 
 export async function idbSet(key: string, value: unknown): Promise<void> {
@@ -94,20 +114,28 @@ export async function idbSet(key: string, value: unknown): Promise<void> {
     tx.objectStore("kv").put(value, key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
   });
-  database.close();
+}
+
+export function idbPutNow(key: string, value: unknown, onAbort?: () => void): void {
+  if (!openDb) {
+    void idbSet(key, value).catch(() => onAbort?.());
+    return;
+  }
+  const tx = openDb.transaction("kv", "readwrite");
+  tx.objectStore("kv").put(value, key);
+  tx.onabort = () => onAbort?.();
 }
 
 export async function idbGet<T>(key: string): Promise<T | undefined> {
   const database = await db();
-  const value = await new Promise<T | undefined>((resolve, reject) => {
+  return new Promise<T | undefined>((resolve, reject) => {
     const tx = database.transaction("kv", "readonly");
     const req = tx.objectStore("kv").get(key);
     req.onsuccess = () => resolve(req.result as T | undefined);
     req.onerror = () => reject(req.error);
   });
-  database.close();
-  return value;
 }
 
 export interface Song {

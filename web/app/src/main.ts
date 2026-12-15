@@ -2,7 +2,7 @@ import "./style.css";
 import { WebPlayer, type PlayerFrame, type RgbaImage, type Spot } from "phosphor-core";
 import { Engine } from "./audio";
 import { list, paint } from "./draw";
-import { extOf, idbGet, idbSet, peekDurationMs, readId3, songsFromList, titleFromName, unzip, walkDirectory, type Song } from "./files";
+import { extOf, idbGet, idbPutNow, idbSet, peekDurationMs, readId3, songsFromList, titleFromName, unzip, walkDirectory, type Song } from "./files";
 import { LibraryView, type SkinCard } from "./library";
 import { Milk } from "./projectm";
 
@@ -177,6 +177,7 @@ handles.addEventListener("pointerdown", (event) => {
     dragFrom = -1;
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    rememberPlaylist(true);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
@@ -323,9 +324,7 @@ async function boot() {
     library.setPresets(presetItems());
     draw();
     await ensureVis();
-    await restoreFolder();
-    await restoreFileHandles();
-    await offerFreeSong();
+    await restoreListening();
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
       await navigator.serviceWorker.register(`${base}sw.js`);
     }
@@ -604,6 +603,7 @@ async function startIndex(index: number, loop: boolean) {
   engine.applyKnobs();
   library.setCurrent(track.uri);
   syncSession();
+  rememberPlaylist(true);
   draw();
 }
 
@@ -643,7 +643,7 @@ async function enqueue(list: Song[], playNow: boolean) {
   }
   library.setSongs([...songs.values()]);
   draw();
-  rememberPlaylist();
+  rememberPlaylist(true);
   void fillDetails(list);
   if (playNow && first >= 0) await startIndex(first, false);
   void hydrate(list);
@@ -651,7 +651,40 @@ async function enqueue(list: Song[], playNow: boolean) {
 
 const FREE_URI = "ampinator:take-a-leap";
 
-async function offerFreeSong() {
+interface SavedTrack {
+  uri: string;
+  title: string;
+  artist: string;
+  album: string;
+  folder: string;
+  durationMs: number;
+  blob?: Blob;
+}
+
+interface SavedPlaylist {
+  tracks: SavedTrack[];
+  current: number;
+}
+
+function asPlaylist(raw: unknown): SavedPlaylist | undefined {
+  if (raw == null) return undefined;
+  if (Array.isArray(raw)) {
+    const tracks = raw.filter((item): item is string => typeof item === "string").map((uri) => ({
+      uri,
+      title: "",
+      artist: "",
+      album: "",
+      folder: "",
+      durationMs: 0,
+    }));
+    return { tracks, current: tracks.length ? 0 : -1 };
+  }
+  if (typeof raw !== "object" || !Array.isArray((raw as SavedPlaylist).tracks)) return undefined;
+  const saved = raw as SavedPlaylist;
+  return { tracks: saved.tracks, current: typeof saved.current === "number" ? saved.current : 0 };
+}
+
+async function loadFreeSong(): Promise<Song> {
   const base = import.meta.env.BASE_URL;
   const response = await fetch(`${base}music/take-a-leap.mp3`);
   if (!response.ok) throw new Error("free song missing");
@@ -667,21 +700,96 @@ async function offerFreeSong() {
   };
   songs.set(song.uri, song);
   library.setSongs([...songs.values()]);
-  const saved = await idbGet<string[]>("playlist");
-  const empty = player.trackCount() === 0;
-  if (saved === undefined && empty) {
-    player.addTrack(song.uri, song.title, song.artist, song.album, 0);
-    rememberPlaylist();
-    const started = await tryAutoplay(trackIndex(song.uri));
-    void fillDetails([song]);
-    void hydrate([song]);
-    debug.autoplay = started ? "playing" : "blocked";
-    if (!started) armFirstGesture(trackIndex(song.uri));
-  } else {
-    if (saved === undefined) rememberPlaylist();
-    else if (saved.includes(song.uri) && trackIndex(song.uri) < 0) await enqueue([song], false);
-    debug.autoplay = "kept";
+  return song;
+}
+
+async function filesWeCanReread(): Promise<Map<string, File>> {
+  const found = new Map<string, File>();
+  const handles = await idbGet<FileSystemFileHandle[]>("fileHandles") ?? [];
+  for (const handle of handles) {
+    try {
+      const perm = await handle.queryPermission?.({ mode: "read" });
+      if (perm && perm !== "granted") continue;
+      const file = await handle.getFile();
+      found.set(file.name, file);
+    } catch {
+      /* permission or handle is gone */
+    }
   }
+  const dir = await idbGet<FileSystemDirectoryHandle>("dir");
+  if (!dir?.queryPermission) return found;
+  try {
+    const perm = await dir.queryPermission({ mode: "read" });
+    if (perm !== "granted") return found;
+    for (const file of await walkDirectory(dir)) found.set(file.webkitRelativePath || file.name, file);
+  } catch {
+    /* folder permission is not granted yet */
+  }
+  return found;
+}
+
+function showStopped(index: number) {
+  const at = index >= 0 && index < player.trackCount() ? index : 0;
+  if (player.trackCount() === 0) return;
+  player.playAt(at);
+  player.stop();
+  const track = player.track(at);
+  if (track.uri) library.setCurrent(track.uri);
+}
+
+async function restoreListening() {
+  const free = await loadFreeSong();
+  const saved = asPlaylist(await idbGet<unknown>("playlist"));
+  if (!saved) {
+    player.addTrack(free.uri, free.title, free.artist, free.album, 0);
+    rememberPlaylist();
+    const started = await tryAutoplay(trackIndex(free.uri));
+    void fillDetails([free]);
+    void hydrate([free]);
+    debug.autoplay = started ? "playing" : "blocked";
+    if (!started) armFirstGesture(trackIndex(free.uri));
+    publishPlaylist();
+    return;
+  }
+  const readable = await filesWeCanReread();
+  const restored: Song[] = [];
+  const missing: string[] = [];
+  for (const track of saved.tracks) {
+    if (!track?.uri || track.uri === engine.toneUri()) continue;
+    if (track.uri === FREE_URI) {
+      restored.push(free);
+      continue;
+    }
+    const blob = track.blob;
+    const backed = blob && blob.size > 0 ? blob : readable.get(track.uri);
+    if (!backed) {
+      missing.push(track.title || track.uri);
+      continue;
+    }
+    const name = track.uri.split("/").pop() || "audio";
+    const file = backed instanceof File ? backed : new File([backed], name, { type: backed.type || "audio/mpeg" });
+    restored.push({
+      uri: track.uri,
+      title: track.title || titleFromName(name),
+      artist: track.artist || "",
+      album: track.album || "",
+      folder: track.folder || "",
+      file,
+      durationMs: track.durationMs || 0,
+    });
+  }
+  for (const song of restored) {
+    songs.set(song.uri, song);
+    if (trackIndex(song.uri) < 0) player.addTrack(song.uri, song.title, song.artist, song.album, song.durationMs || 0);
+  }
+  library.setSongs([...songs.values()]);
+  const currentUri = saved.tracks[saved.current]?.uri ?? "";
+  if (player.trackCount() > 0) showStopped(trackIndex(currentUri));
+  void fillDetails(restored);
+  void hydrate(restored.some((song) => song.uri === free.uri) ? restored : [free, ...restored]);
+  debug.autoplay = "kept";
+  debug.unrestored = missing;
+  holdSaved = missing.length > 0;
   publishPlaylist();
 }
 
@@ -713,15 +821,52 @@ function publishPlaylist() {
   const titles: string[] = [];
   for (let i = 0; i < player.trackCount(); i++) titles.push(player.track(i).title);
   debug.playlist = titles;
+  debug.current = player.currentIndex();
+  debug.status = player.status();
 }
 
-function rememberPlaylist() {
-  if (restoring || !readyToSave) return;
-  const uris: string[] = [];
-  for (let i = 0; i < player.trackCount(); i++) uris.push(player.track(i).uri);
-  void idbSet("playlist", uris);
+function snapshotPlaylist(): SavedPlaylist {
+  const tracks: SavedTrack[] = [];
+  for (let i = 0; i < player.trackCount(); i++) {
+    const track = player.track(i);
+    if (!track.uri || track.uri === engine.toneUri()) continue;
+    const song = songs.get(track.uri);
+    const item: SavedTrack = {
+      uri: track.uri,
+      title: song?.title || track.title,
+      artist: song?.artist || track.artist,
+      album: song?.album || track.album,
+      folder: song?.folder || "",
+      durationMs: track.durationMs || song?.durationMs || 0,
+    };
+    if (track.uri !== FREE_URI && song?.file) item.blob = song.file;
+    tracks.push(item);
+  }
+  const current = player.currentIndex();
+  return { tracks, current: current >= 0 ? current : tracks.length ? 0 : -1 };
+}
+
+function withoutAudio(saved: SavedPlaylist): SavedPlaylist {
+  return { current: saved.current, tracks: saved.tracks.map((track) => ({ ...track, blob: undefined })) };
+}
+
+let holdSaved = false;
+
+function rememberPlaylist(fromUser = false) {
+  if (fromUser) holdSaved = false;
+  if (restoring || !readyToSave || holdSaved) return;
+  const saved = snapshotPlaylist();
+  idbPutNow("playlist", saved, () => {
+    idbPutNow("playlist", withoutAudio(saved));
+    debug.playlistStored = "names-only";
+  });
   publishPlaylist();
 }
+
+window.addEventListener("pagehide", () => rememberPlaylist());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") rememberPlaylist();
+});
 
 async function fillDetails(list: Song[]) {
   for (const song of list) {
@@ -800,31 +945,6 @@ async function openFiles() {
   }
   fileInput.accept = "audio/*,.wsz,.milk,.m3u";
   fileInput.click();
-}
-
-async function restoreFolder() {
-  const handle = await idbGet<FileSystemDirectoryHandle>("dir");
-  if (!handle?.queryPermission) return;
-  const perm = await handle.queryPermission({ mode: "read" });
-  if (perm !== "granted") return;
-  const files = await walkDirectory(handle);
-  await takeFiles(files, false);
-}
-
-async function restoreFileHandles() {
-  const handles = await idbGet<FileSystemFileHandle[]>("fileHandles");
-  if (!handles?.length) return;
-  const files: File[] = [];
-  for (const handle of handles) {
-    try {
-      const perm = await handle.queryPermission?.({ mode: "read" });
-      if (perm && perm !== "granted") continue;
-      files.push(await handle.getFile());
-    } catch {
-      /* handle expired or permission missing */
-    }
-  }
-  if (files.length) await takeFiles(files, false);
 }
 
 function applySkin(bytes: Uint8Array, title: string, key = title) {
@@ -947,7 +1067,7 @@ function closeMenu() {
 function editPlaylist(change: () => void) {
   change();
   if (player.status() !== "PLAYING") engine.stop();
-  rememberPlaylist();
+  rememberPlaylist(true);
   draw();
 }
 
