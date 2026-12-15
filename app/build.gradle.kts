@@ -14,8 +14,8 @@ android {
         minSdk = 26
         // New Play apps must target Android 16 (API 36) as of 31 Aug 2026.
         targetSdk = 36
-        versionCode = 37
-        versionName = "1.1.12"
+        versionCode = 38
+        versionName = "1.1.13"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }

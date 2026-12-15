@@ -41,7 +41,10 @@ let visSized = false;
 const debug: Record<string, unknown> = {};
 window.__phosphor = debug;
 
-library.onClose = () => library.close();
+library.onClose = () => {
+  library.close();
+  noteChrome();
+};
 library.onOpenFolder = () => void openFolder();
 library.onAddFiles = () => void openFiles();
 library.onImport = () => {
@@ -99,7 +102,11 @@ window.addEventListener("contextmenu", (event) => {
   openVisPresetMenu(event.clientX, event.clientY);
 });
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && full) toggleFull();
+  if (event.key === "Escape") {
+    event.preventDefault();
+    dismissLayer();
+    return;
+  }
   if (event.target instanceof HTMLInputElement) return;
   if (event.key === " ") {
     event.preventDefault();
@@ -1118,6 +1125,80 @@ function openVisPresetMenu(x: number, y: number) {
   })));
 }
 
+let layers = 0;
+let ignoreHistory = 0;
+let fromHistory = false;
+
+function layerCount(): number {
+  let count = 0;
+  if (full) count++;
+  if (!libraryEl.hidden) count++;
+  if (!menu.hidden) count++;
+  if (!flyout.hidden) count++;
+  return count;
+}
+
+function noteChrome() {
+  if (fromHistory) return;
+  const now = layerCount();
+  if (now === layers) return;
+  if (now > layers) {
+    const add = now - layers;
+    layers = now;
+    for (let i = 0; i < add; i++) history.pushState({ ampLayer: layers }, "");
+    return;
+  }
+  const drop = layers - now;
+  layers = now;
+  ignoreHistory += drop;
+  history.go(-drop);
+}
+
+function closeTop(): boolean {
+  fromHistory = true;
+  try {
+    if (!flyout.hidden) {
+      closeFlyout();
+      return true;
+    }
+    if (!menu.hidden) {
+      closeMenu();
+      return true;
+    }
+    if (!libraryEl.hidden) {
+      library.close();
+      return true;
+    }
+    if (full) {
+      void toggleFull();
+      return true;
+    }
+    return false;
+  } finally {
+    fromHistory = false;
+  }
+}
+
+function dismissLayer() {
+  if (!libraryEl.hidden && flyout.hidden && menu.hidden && !full && library.stepBack()) return;
+  if (layerCount() === 0) return;
+  if (layers > 0) history.back();
+  else closeTop();
+}
+
+window.addEventListener("popstate", () => {
+  if (ignoreHistory > 0) {
+    ignoreHistory--;
+    return;
+  }
+  if (!libraryEl.hidden && flyout.hidden && menu.hidden && !full && library.stepBack()) {
+    history.pushState({ ampLayer: layers }, "");
+    return;
+  }
+  if (!closeTop()) return;
+  layers = layerCount();
+});
+
 function showFlyout(x: number, y: number, items: { label: string; on: boolean; run: () => void }[]) {
   flyout.hidden = false;
   flyout.style.left = `${Math.max(8, Math.min(x, window.innerWidth - 280))}px`;
@@ -1135,11 +1216,13 @@ function showFlyout(x: number, y: number, items: { label: string; on: boolean; r
     });
     flyout.append(el);
   }
+  noteChrome();
 }
 
 function closeFlyout() {
   flyout.hidden = true;
   flyout.replaceChildren();
+  noteChrome();
 }
 
 function toggleMenu(anchor: Spot) {
@@ -1158,6 +1241,7 @@ function closeMenu() {
   menuOpen = false;
   menu.hidden = true;
   closeFlyout();
+  noteChrome();
 }
 
 function editPlaylist(change: () => void) {
@@ -1216,13 +1300,17 @@ function showMenu(left: number, top: number, rows: [string, () => void][]) {
     });
     menu.append(el);
   }
+  noteChrome();
 }
 
 function renderMenu() {
   const rows: [string, () => void][] = [
     ["OPEN FILES", () => { fileInput.accept = "audio/*,.wsz,.milk,.m3u"; fileInput.click(); }],
     ["OPEN FOLDER", () => void openFolder()],
-    ["LIBRARY", () => library.open()],
+    ["LIBRARY", () => {
+      library.open();
+      noteChrome();
+    }],
     ["TEST TONE", () => void testTone()],
     ["PRESET " + (presets[presetIndex]?.name ?? "NONE"), () => loadPreset(presetIndex + 1)],
     ["PREVIOUS PRESET", () => loadPreset(presetIndex - 1)],
@@ -1237,6 +1325,7 @@ function renderMenu() {
 
 async function toggleFull() {
   full = !full;
+  noteChrome();
   fullscreen.hidden = !full;
   if (full) fullscreen.appendChild(vis);
   else host.appendChild(vis);
