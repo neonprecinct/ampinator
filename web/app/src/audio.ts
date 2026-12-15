@@ -143,6 +143,11 @@ export class Engine {
     return TONE;
   }
 
+  durationMs(uri: string): number {
+    const buffer = this.buffers.get(uri);
+    return buffer ? Math.round(buffer.duration * 1000) : 0;
+  }
+
   async decode(uri: string, bytes: ArrayBuffer): Promise<void> {
     const buffer = await this.ctx.decodeAudioData(bytes.slice(0));
     this.buffers.set(uri, buffer);

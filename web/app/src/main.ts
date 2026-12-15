@@ -325,6 +325,7 @@ async function boot() {
     await ensureVis();
     await restoreFolder();
     await restoreFileHandles();
+    await offerFreeSong();
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
       await navigator.serviceWorker.register(`${base}sw.js`);
     }
@@ -642,14 +643,89 @@ async function enqueue(list: Song[], playNow: boolean) {
   }
   library.setSongs([...songs.values()]);
   draw();
+  rememberPlaylist();
   void fillDetails(list);
   if (playNow && first >= 0) await startIndex(first, false);
   void hydrate(list);
 }
 
+const FREE_URI = "ampinator:take-a-leap";
+
+async function offerFreeSong() {
+  const base = import.meta.env.BASE_URL;
+  const response = await fetch(`${base}music/take-a-leap.mp3`);
+  if (!response.ok) throw new Error("free song missing");
+  const file = new File([await response.arrayBuffer()], "Take a Leap.mp3", { type: "audio/mpeg" });
+  const song: Song = {
+    uri: FREE_URI,
+    title: "Take a Leap",
+    artist: "manpage",
+    album: "Free song",
+    folder: "Suno",
+    file,
+    durationMs: 0,
+  };
+  songs.set(song.uri, song);
+  library.setSongs([...songs.values()]);
+  const saved = await idbGet<string[]>("playlist");
+  const empty = player.trackCount() === 0;
+  if (saved === undefined && empty) {
+    player.addTrack(song.uri, song.title, song.artist, song.album, 0);
+    rememberPlaylist();
+    const started = await tryAutoplay(trackIndex(song.uri));
+    void fillDetails([song]);
+    void hydrate([song]);
+    debug.autoplay = started ? "playing" : "blocked";
+    if (!started) armFirstGesture(trackIndex(song.uri));
+  } else {
+    if (saved === undefined) rememberPlaylist();
+    else if (saved.includes(song.uri) && trackIndex(song.uri) < 0) await enqueue([song], false);
+    debug.autoplay = "kept";
+  }
+  publishPlaylist();
+}
+
+async function tryAutoplay(index: number): Promise<boolean> {
+  if (index < 0) return false;
+  if (engine.ctx.state !== "running") {
+    const resume = engine.ctx.resume().then(() => undefined).catch(() => undefined);
+    await Promise.race([resume, new Promise((resolve) => window.setTimeout(resolve, 300))]);
+  }
+  if (engine.ctx.state !== "running") return false;
+  await startIndex(index, false);
+  return engine.playing;
+}
+
+function armFirstGesture(index: number) {
+  const start = () => {
+    window.removeEventListener("pointerdown", start, true);
+    window.removeEventListener("keydown", start, true);
+    void startIndex(index, false).then(() => {
+      debug.autoplay = "gesture";
+      publishPlaylist();
+    });
+  };
+  window.addEventListener("pointerdown", start, true);
+  window.addEventListener("keydown", start, true);
+}
+
+function publishPlaylist() {
+  const titles: string[] = [];
+  for (let i = 0; i < player.trackCount(); i++) titles.push(player.track(i).title);
+  debug.playlist = titles;
+}
+
+function rememberPlaylist() {
+  if (restoring || !readyToSave) return;
+  const uris: string[] = [];
+  for (let i = 0; i < player.trackCount(); i++) uris.push(player.track(i).uri);
+  void idbSet("playlist", uris);
+  publishPlaylist();
+}
+
 async function fillDetails(list: Song[]) {
   for (const song of list) {
-    if (extOf(song.uri) === "mp3") {
+    if (extOf(song.file.name) === "mp3" || extOf(song.uri) === "mp3") {
       const head = new Uint8Array(await song.file.slice(0, 128 * 1024).arrayBuffer());
       const tags = readId3(head);
       if (tags.title) song.title = tags.title;
@@ -674,16 +750,16 @@ async function fillDetails(list: Song[]) {
 async function hydrate(list: Song[]) {
   for (const song of list) {
     const index = trackIndex(song.uri);
-    if (index < 0 || engine.has(song.uri)) {
-      if (index >= 0) song.durationMs = player.track(index).durationMs || song.durationMs;
-      continue;
+    if (!engine.has(song.uri)) {
+      try {
+        await engine.decode(song.uri, await song.file.arrayBuffer());
+      } catch {
+        if (index >= 0) player.markUnplayable(index);
+      }
     }
-    try {
-      await engine.decode(song.uri, await song.file.arrayBuffer());
-      song.durationMs = player.track(index).durationMs || song.durationMs;
-    } catch {
-      player.markUnplayable(index);
-    }
+    const decoded = engine.durationMs(song.uri);
+    if (index >= 0) song.durationMs = player.track(index).durationMs || decoded || song.durationMs;
+    else if (decoded) song.durationMs = decoded;
     library.setSongs([...songs.values()]);
     draw();
   }
@@ -871,6 +947,7 @@ function closeMenu() {
 function editPlaylist(change: () => void) {
   change();
   if (player.status() !== "PLAYING") engine.stop();
+  rememberPlaylist();
   draw();
 }
 
