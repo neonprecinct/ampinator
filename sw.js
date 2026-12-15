@@ -1,4 +1,4 @@
-const CACHE = "ampinator-shell-v14";
+const CACHE = "ampinator-shell-v12";
 
 function shellUrl(name) {
   return new URL(name, self.registration.scope).href;
