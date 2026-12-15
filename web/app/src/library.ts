@@ -70,22 +70,6 @@ export class LibraryView {
     this.root.hidden = true;
   }
 
-  /** Clear a search or a collapsed group. False means the library is at its top. */
-  stepBack(): boolean {
-    if (this.root.hidden) return false;
-    if (this.query) {
-      this.query = "";
-      this.render();
-      return true;
-    }
-    if (this.openGroup) {
-      this.openGroup = "";
-      this.render();
-      return true;
-    }
-    return false;
-  }
-
   private render() {
     const query = this.query;
     const sort = this.sort;
