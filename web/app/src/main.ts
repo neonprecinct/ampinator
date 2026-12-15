@@ -1179,6 +1179,17 @@ function closeTop(): boolean {
   }
 }
 
+function androidChrome(): boolean {
+  return /Android/i.test(navigator.userAgent) && /Chrome|CriOS/i.test(navigator.userAgent);
+}
+
+function holdPlayer() {
+  if (!androidChrome()) return;
+  const state = history.state as { ampHold?: boolean; ampLayer?: number } | null;
+  if (state && (state.ampHold || state.ampLayer)) return;
+  history.pushState({ ampHold: true }, "");
+}
+
 function dismissLayer() {
   if (!libraryEl.hidden && flyout.hidden && menu.hidden && !full && library.stepBack()) return;
   if (layerCount() === 0) return;
@@ -1195,9 +1206,14 @@ window.addEventListener("popstate", () => {
     history.pushState({ ampLayer: layers }, "");
     return;
   }
-  if (!closeTop()) return;
-  layers = layerCount();
+  if (closeTop()) {
+    layers = layerCount();
+    return;
+  }
+  holdPlayer();
 });
+
+holdPlayer();
 
 function showFlyout(x: number, y: number, items: { label: string; on: boolean; run: () => void }[]) {
   flyout.hidden = false;
