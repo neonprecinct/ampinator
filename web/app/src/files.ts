@@ -117,6 +117,31 @@ export interface Song {
   album: string;
   folder: string;
   file: File;
+  durationMs: number;
+}
+
+export async function peekDurationMs(file: File): Promise<number> {
+  if (extOf(file.name) !== "wav") return 0;
+  const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
+  if (head.length < 44) return 0;
+  const id = (offset: number, size: number) => String.fromCharCode(...head.subarray(offset, offset + size));
+  if (id(0, 4) !== "RIFF" || id(8, 4) !== "WAVE") return 0;
+  const u32 = (offset: number) => head[offset] | (head[offset + 1] << 8) | (head[offset + 2] << 16) | (head[offset + 3] << 24);
+  let offset = 12;
+  let byteRate = 0;
+  let dataSize = 0;
+  while (offset + 8 <= head.length) {
+    const chunk = id(offset, 4);
+    const size = u32(offset + 4);
+    if (chunk === "fmt " && offset + 20 <= head.length) byteRate = u32(offset + 16);
+    if (chunk === "data") {
+      dataSize = size;
+      break;
+    }
+    offset += 8 + size + (size % 2);
+  }
+  if (byteRate <= 0 || dataSize <= 0) return 0;
+  return Math.round((dataSize / byteRate) * 1000);
 }
 
 export async function songsFromList(list: FileList | File[]): Promise<{ songs: Song[]; skins: File[]; milks: File[] }> {
@@ -139,6 +164,7 @@ export async function songsFromList(list: FileList | File[]): Promise<{ songs: S
         album: tags.album || "",
         folder,
         file,
+        durationMs: await peekDurationMs(file),
       });
     }
   }

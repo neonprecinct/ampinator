@@ -9,17 +9,33 @@ export interface SkinCard {
   bundled: boolean;
 }
 
-type Tab = "skins" | "albums" | "artists" | "folders";
+export interface PresetItem {
+  name: string;
+  current: boolean;
+}
+
+type Tab = "skins" | "songs" | "albums" | "artists" | "folders" | "presets";
+type SortKey = "title" | "artist" | "album" | "folder" | "time";
 
 export class LibraryView {
-  private tab: Tab = "skins";
+  private tab: Tab = "songs";
   private songs: Song[] = [];
   skins: SkinCard[] = [];
+  private presets: PresetItem[] = [];
   active = "AMPINATOR";
+  private currentUri = "";
+  private query = "";
+  private sort: SortKey = "title";
+  private openGroup = "";
   onSkin: (card: SkinCard) => void = () => {};
   onSong: (song: Song) => void = () => {};
+  onPlaySongs: (songs: Song[]) => void = () => {};
+  onAddSongs: (songs: Song[]) => void = () => {};
+  onPreset: (name: string) => void = () => {};
+  onAddFiles: () => void = () => {};
   onOpenFolder: () => void = () => {};
   onImport: () => void = () => {};
+  onImportPreset: () => void = () => {};
   onClose: () => void = () => {};
 
   constructor(private readonly root: HTMLElement) {}
@@ -35,6 +51,16 @@ export class LibraryView {
     if (!this.root.hidden) this.render();
   }
 
+  setPresets(presets: PresetItem[]) {
+    this.presets = presets;
+    if (!this.root.hidden && this.tab === "presets") this.render();
+  }
+
+  setCurrent(uri: string) {
+    this.currentUri = uri;
+    if (!this.root.hidden) this.render();
+  }
+
   open() {
     this.root.hidden = false;
     this.render();
@@ -45,6 +71,9 @@ export class LibraryView {
   }
 
   private render() {
+    const query = this.query;
+    const sort = this.sort;
+    const openGroup = this.openGroup;
     this.root.replaceChildren();
     const top = document.createElement("div");
     top.className = "top";
@@ -52,28 +81,51 @@ export class LibraryView {
     title.textContent = "LIBRARY";
     const actions = document.createElement("div");
     actions.className = "actions";
-    actions.append(button("OPEN FOLDER", () => this.onOpenFolder()), button("IMPORT WSZ", () => this.onImport()), button("CLOSE", () => this.onClose()));
+    actions.append(
+      button("ADD FILES", () => this.onAddFiles()),
+      button("OPEN FOLDER", () => this.onOpenFolder()),
+      button("IMPORT WSZ", () => this.onImport()),
+      button("CLOSE", () => this.onClose()),
+    );
     top.append(title, actions);
+
     const tabs = document.createElement("div");
     tabs.className = "tabs";
-    for (const name of ["skins", "albums", "artists", "folders"] as Tab[]) {
+    const names: Tab[] = ["skins", "songs", "albums", "artists", "folders", "presets"];
+    for (const name of names) {
       const tab = button(name, () => {
         this.tab = name;
+        this.query = "";
+        this.openGroup = "";
         this.render();
       });
       tab.classList.toggle("on", this.tab === name);
       tabs.append(tab);
     }
-    const drop = document.createElement("div");
-    drop.className = "drop";
-    drop.textContent = "DROP AUDIO, A FOLDER, OR A .WSZ";
-    this.root.append(top, tabs, drop);
-    if (this.tab === "skins") this.root.append(this.skinGrid());
-    else this.root.append(this.songList());
+    this.root.append(top, tabs);
+
+    if (this.tab === "skins") {
+      const drop = document.createElement("div");
+      drop.className = "drop";
+      drop.textContent = "DROP AUDIO, A FOLDER, OR A .WSZ";
+      this.root.append(drop, this.skinGrid());
+    } else if (this.tab === "songs") {
+      this.root.append(this.songTable(query, sort));
+    } else if (this.tab === "presets") {
+      this.root.append(this.presetList());
+    } else {
+      this.root.append(this.groupList(this.tab, query, openGroup));
+    }
+
     const foot = document.createElement("div");
     foot.className = "foot";
-    foot.textContent = "PLAYBACK KEEPS GOING WHILE YOU CHANGE SKINS";
+    foot.textContent = footer(this.tab);
     this.root.append(foot);
+    const field = this.root.querySelector("input");
+    if (field instanceof HTMLInputElement && query) {
+      field.focus();
+      field.setSelectionRange(query.length, query.length);
+    }
   }
 
   private skinGrid(): HTMLElement {
@@ -94,58 +146,236 @@ export class LibraryView {
     return grid;
   }
 
-  private songList(): HTMLElement {
-    const list = document.createElement("div");
-    list.className = "list";
-    const groups = this.groups();
-    if (groups.length === 0) {
-      const empty = document.createElement("div");
-      empty.className = "foot";
-      empty.textContent = "OPEN A FOLDER TO LIST MUSIC";
-      list.append(empty);
-      return list;
+  private songTable(query: string, sort: SortKey): HTMLElement {
+    const wrap = document.createElement("div");
+    const tools = document.createElement("div");
+    tools.className = "search-row";
+    const input = document.createElement("input");
+    input.type = "search";
+    input.placeholder = "SEARCH SONGS, ARTISTS, ALBUMS";
+    input.value = query;
+    input.addEventListener("input", () => {
+      this.query = input.value;
+      this.render();
+    });
+    const label = document.createElement("label");
+    label.className = "sort";
+    label.textContent = "SORT";
+    const select = document.createElement("select");
+    for (const key of ["title", "artist", "album", "folder", "time"] as SortKey[]) {
+      const option = document.createElement("option");
+      option.value = key;
+      option.textContent = key.toUpperCase();
+      option.selected = key === sort;
+      select.append(option);
     }
-    for (const group of groups) {
-      const row = document.createElement("button");
-      row.className = "row";
-      const label = document.createElement("span");
-      label.textContent = group.title;
-      const meta = document.createElement("span");
-      meta.className = "meta";
-      meta.textContent = group.detail;
-      row.append(label, meta);
-      row.addEventListener("click", () => {
-        if (group.song) this.onSong(group.song);
-        else {
-          for (const song of group.songs) this.onSong(song);
-        }
+    select.addEventListener("change", () => {
+      this.sort = select.value as SortKey;
+      this.render();
+    });
+    label.append(select);
+    tools.append(input, label);
+
+    const table = document.createElement("table");
+    table.className = "song-table";
+    const head = document.createElement("tr");
+    for (const name of ["#", "TITLE", "ARTIST", "ALBUM", "FOLDER", "TIME"]) {
+      const cell = document.createElement("th");
+      cell.textContent = name;
+      head.append(cell);
+    }
+    const thead = document.createElement("thead");
+    thead.append(head);
+    const body = document.createElement("tbody");
+    const rows = this.filteredSongs().sort((a, b) => compareSongs(a, b, sort));
+    rows.forEach((song, index) => {
+      const tr = document.createElement("tr");
+      const playing = song.uri === this.currentUri;
+      if (playing) tr.className = "on";
+      tr.append(
+        cell(String(index + 1)),
+        cell((playing ? "▶ " : "") + song.title),
+        cell(song.artist || ""),
+        cell(song.album || ""),
+        cell(song.folder || ""),
+        cell(formatTime(song.durationMs)),
+      );
+      tr.addEventListener("click", () => this.onSong(song));
+      body.append(tr);
+    });
+    if (!rows.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 6;
+      td.textContent = "ADD FILES OR OPEN A FOLDER";
+      tr.append(td);
+      body.append(tr);
+    }
+    table.append(thead, body);
+    wrap.append(tools, table);
+    return wrap;
+  }
+
+  private groupList(tab: "albums" | "artists" | "folders", query: string, openGroup: string): HTMLElement {
+    const wrap = document.createElement("div");
+    const input = document.createElement("input");
+    input.type = "search";
+    input.className = "search-wide";
+    input.placeholder = tab === "albums" ? "SEARCH ALBUMS" : tab === "artists" ? "SEARCH ARTISTS" : "SEARCH FOLDERS";
+    input.value = query;
+    input.addEventListener("input", () => {
+      this.query = input.value;
+      this.render();
+    });
+    wrap.append(input);
+    const needle = query.trim().toLowerCase();
+    for (const group of this.groups(tab)) {
+      const hay = `${group.title} ${group.subtitle}`.toLowerCase();
+      if (needle && !hay.includes(needle) && !group.songs.some((song) => song.title.toLowerCase().includes(needle))) continue;
+      const open = openGroup === group.key;
+      const box = document.createElement("div");
+      box.className = "group" + (open ? " open" : "");
+      const head = document.createElement("div");
+      head.className = "group-head";
+      const main = document.createElement("button");
+      main.type = "button";
+      main.className = "group-main";
+      const caret = document.createElement("span");
+      caret.className = "caret";
+      caret.textContent = open ? "▾" : "▸";
+      const name = document.createElement("span");
+      name.className = "group-name";
+      name.textContent = group.title;
+      if (group.subtitle) {
+        const sub = document.createElement("span");
+        sub.className = "dim";
+        sub.textContent = " · " + group.subtitle;
+        name.append(sub);
+      }
+      main.append(caret, name);
+      main.addEventListener("click", () => {
+        this.openGroup = open ? "" : group.key;
+        this.render();
       });
+      head.append(main);
+      if (open) {
+        head.append(
+          button("PLAY " + group.noun, () => this.onPlaySongs(group.songs)),
+          button("ADD TO PLAYLIST", () => this.onAddSongs(group.songs)),
+        );
+      }
+      const count = document.createElement("span");
+      count.className = "group-count";
+      count.textContent = `${group.songs.length} ${group.songs.length === 1 ? "SONG" : "SONGS"}`;
+      head.append(count);
+      box.append(head);
+      if (open) {
+        const tracks = document.createElement("div");
+        tracks.className = "group-tracks";
+        group.songs.forEach((song, index) => {
+          const row = document.createElement("button");
+          row.type = "button";
+          row.className = "track" + (song.uri === this.currentUri ? " on" : "");
+          const left = document.createElement("span");
+          left.textContent = `${index + 1}.  ${song.title}`;
+          const time = document.createElement("span");
+          time.textContent = formatTime(song.durationMs);
+          row.append(left, time);
+          row.addEventListener("click", () => this.onSong(song));
+          tracks.append(row);
+        });
+        box.append(tracks);
+      }
+      wrap.append(box);
+    }
+    return wrap;
+  }
+
+  private presetList(): HTMLElement {
+    const list = document.createElement("div");
+    list.className = "preset-list";
+    list.append(button("IMPORT .MILK PRESET", () => this.onImportPreset()));
+    for (const preset of this.presets) {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "preset" + (preset.current ? " on" : "");
+      row.textContent = (preset.current ? "● " : "") + preset.name;
+      row.addEventListener("click", () => this.onPreset(preset.name));
       list.append(row);
     }
     return list;
   }
 
-  private groups(): { title: string; detail: string; song?: Song; songs: Song[] }[] {
-    if (this.tab === "albums") return groupBy(this.songs, (song) => song.album || "Unknown album");
-    if (this.tab === "artists") return groupBy(this.songs, (song) => song.artist || "Unknown artist");
-    if (this.tab === "folders") return groupBy(this.songs, (song) => song.folder || "Files");
-    return this.songs.map((song) => ({ title: song.title, detail: song.artist, song, songs: [song] }));
+  private filteredSongs(): Song[] {
+    const needle = this.query.trim().toLowerCase();
+    if (!needle) return [...this.songs];
+    return this.songs.filter((song) =>
+      `${song.title} ${song.artist} ${song.album}`.toLowerCase().includes(needle),
+    );
+  }
+
+  private groups(tab: "albums" | "artists" | "folders"): Group[] {
+    const keyOf = tab === "albums"
+      ? (song: Song) => song.album || "UNKNOWN ALBUM"
+      : tab === "artists"
+        ? (song: Song) => song.artist || "UNKNOWN ARTIST"
+        : (song: Song) => song.folder || "FILES";
+    const noun = tab === "albums" ? "ALBUM" : tab === "artists" ? "ARTIST" : "FOLDER";
+    const map = new Map<string, Song[]>();
+    for (const song of this.songs) {
+      const key = keyOf(song);
+      const list = map.get(key) ?? [];
+      list.push(song);
+      map.set(key, list);
+    }
+    return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, songs]) => ({
+      key: tab + ":" + key,
+      title: key,
+      subtitle: tab === "albums" ? (songs.find((song) => song.artist)?.artist ?? "") : "",
+      noun,
+      songs,
+    }));
   }
 }
 
-function groupBy(songs: Song[], key: (song: Song) => string) {
-  const map = new Map<string, Song[]>();
-  for (const song of songs) {
-    const name = key(song);
-    const list = map.get(name) ?? [];
-    list.push(song);
-    map.set(name, list);
-  }
-  return [...map.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([title, list]) => ({
-    title,
-    detail: `${list.length}`,
-    songs: list,
-  }));
+interface Group {
+  key: string;
+  title: string;
+  subtitle: string;
+  noun: string;
+  songs: Song[];
+}
+
+function compareSongs(a: Song, b: Song, sort: SortKey): number {
+  const value = (song: Song) => {
+    if (sort === "artist") return song.artist;
+    if (sort === "album") return song.album;
+    if (sort === "folder") return song.folder;
+    if (sort === "time") return String(song.durationMs ?? 0).padStart(8, "0");
+    return song.title;
+  };
+  return value(a).localeCompare(value(b), undefined, { sensitivity: "base", numeric: true });
+}
+
+function formatTime(ms: number | undefined): string {
+  if (!ms || ms < 0) return "";
+  const total = Math.round(ms / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function footer(tab: Tab): string {
+  if (tab === "skins") return "PLAYBACK KEEPS GOING WHILE YOU CHANGE SKINS";
+  if (tab === "songs") return "TAP A SONG TO PLAY IT";
+  if (tab === "presets") return "TAP A PRESET TO LOAD IT";
+  if (tab === "artists") return "TAP AN ARTIST TO OPEN IT AND SEE ITS SONGS";
+  if (tab === "folders") return "TAP A FOLDER TO OPEN IT AND SEE ITS SONGS";
+  return "TAP AN ALBUM TO OPEN IT AND SEE ITS SONGS";
+}
+
+function cell(text: string): HTMLTableCellElement {
+  const el = document.createElement("td");
+  el.textContent = text;
+  return el;
 }
 
 function button(label: string, onClick: () => void): HTMLButtonElement {

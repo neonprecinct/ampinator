@@ -13,6 +13,7 @@ const host = document.querySelector("#vis-host") as HTMLElement;
 const vis = document.querySelector("#vis") as HTMLCanvasElement;
 const handles = document.querySelector("#handles") as HTMLElement;
 const menu = document.querySelector("#menu") as HTMLElement;
+const flyout = document.querySelector("#flyout") as HTMLElement;
 const libraryEl = document.querySelector("#library") as HTMLElement;
 const fullscreen = document.querySelector("#fullscreen") as HTMLElement;
 const fileInput = document.querySelector("#file-input") as HTMLInputElement;
@@ -25,6 +26,11 @@ const skinBytes = new Map<string, { title: string; bytes: Uint8Array }>();
 let presets: { name: string; text: string }[] = [];
 let presetIndex = 0;
 let eqPresetIndex = 0;
+let eqPresetName = "";
+let activeSkinKey = "phosphor.wsz";
+let restoring = false;
+const bundledSkinKeys = new Set<string>();
+const bundledPresetNames = new Set<string>();
 let activeSkin = "AMPINATOR";
 let menuOpen = false;
 let slider: Spot | null = null;
@@ -37,18 +43,29 @@ window.__phosphor = debug;
 
 library.onClose = () => library.close();
 library.onOpenFolder = () => void openFolder();
+library.onAddFiles = () => void openFiles();
 library.onImport = () => {
   fileInput.accept = ".wsz";
+  fileInput.click();
+};
+library.onImportPreset = () => {
+  fileInput.accept = ".milk";
   fileInput.click();
 };
 library.onSkin = (card) => {
   const stored = skinBytes.get(card.name);
   if (!stored) return;
-  applySkin(stored.bytes, stored.title);
+  applySkin(stored.bytes, stored.title, card.name);
   library.active = card.title;
   library.setSkins(library.skins, card.title);
 };
 library.onSong = (song) => void enqueue([song], true);
+library.onPlaySongs = (list) => void enqueue(list, true);
+library.onAddSongs = (list) => void enqueue(list, false);
+library.onPreset = (name) => {
+  const index = presets.findIndex((preset) => preset.name === name);
+  if (index >= 0) loadPreset(index);
+};
 
 fileInput.addEventListener("change", () => {
   if (fileInput.files) void takeFiles(fileInput.files);
@@ -72,6 +89,14 @@ window.addEventListener("orientationchange", () => {
   draw();
   void ensureVis();
 });
+window.addEventListener("contextmenu", (event) => {
+  const box = (full ? fullscreen : host).getBoundingClientRect();
+  const overVis = full || (!host.hidden && event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom);
+  const onWell = event.target === skinCanvas && hit(event).control === "VISUALIZER";
+  if (!overVis && !onWell) return;
+  event.preventDefault();
+  openVisPresetMenu(event.clientX, event.clientY);
+});
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && full) toggleFull();
   if (event.target instanceof HTMLInputElement) return;
@@ -82,6 +107,8 @@ window.addEventListener("keydown", (event) => {
 });
 
 skinCanvas.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  closeFlyout();
   const spot = hit(event);
   if (!spot.control) {
     closeMenu();
@@ -110,6 +137,7 @@ skinCanvas.addEventListener("pointermove", (event) => {
   moveSlider(slider, event);
 });
 skinCanvas.addEventListener("pointerup", (event) => {
+  if (event.button !== 0) return;
   const spot = hit(event);
   if (slider) {
     slider = null;
@@ -157,6 +185,100 @@ fullscreen.addEventListener("pointerdown", () => {
 });
 
 void boot();
+
+interface Settings {
+  volume: number;
+  balance: number;
+  eqOn: boolean;
+  bands: number[];
+  shuffle: boolean;
+  repeat: string;
+  eqPreset: string;
+  visPreset: string;
+  skinKey: string;
+}
+
+let saveTimer = 0;
+
+function remember() {
+  if (restoring) return;
+  window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => void saveSettings(), 250);
+}
+
+async function saveSettings() {
+  const bands: number[] = [];
+  for (let i = 0; i < 11; i++) bands.push(player.eqSlider(i));
+  const settings: Settings = {
+    volume: player.volume(),
+    balance: player.balance(),
+    eqOn: player.eqEnabled(),
+    bands,
+    shuffle: player.shuffleOn(),
+    repeat: player.repeatMode(),
+    eqPreset: eqPresetName,
+    visPreset: presets[presetIndex]?.name ?? "",
+    skinKey: activeSkinKey,
+  };
+  await idbSet("settings", settings);
+}
+
+async function persistImports() {
+  const skins = [...skinBytes.entries()]
+    .filter(([key]) => !bundledSkinKeys.has(key))
+    .map(([key, stored]) => ({
+      key,
+      title: stored.title,
+      bytes: stored.bytes.buffer.slice(stored.bytes.byteOffset, stored.bytes.byteOffset + stored.bytes.byteLength),
+    }));
+  await idbSet("importedSkins", skins);
+  await idbSet("importedPresets", presets.filter((preset) => !bundledPresetNames.has(preset.name)));
+}
+
+async function restoreSaved() {
+  window.clearTimeout(saveTimer);
+  restoring = true;
+  try {
+    const importedSkins = await idbGet<{ key: string; title: string; bytes: ArrayBuffer }[]>("importedSkins") ?? [];
+    for (const skin of importedSkins) {
+      skinBytes.set(skin.key, { title: skin.title, bytes: new Uint8Array(skin.bytes) });
+    }
+    const importedPresets = await idbGet<{ name: string; text: string }[]>("importedPresets") ?? [];
+    for (const preset of importedPresets) {
+      if (!presets.some((item) => item.name === preset.name)) presets.push(preset);
+    }
+    rebuildSkinCards();
+    const settings = await idbGet<Settings>("settings");
+    if (!settings) return;
+    if (settings.skinKey && skinBytes.has(settings.skinKey)) {
+      const stored = skinBytes.get(settings.skinKey)!;
+      applySkin(stored.bytes, stored.title, settings.skinKey);
+      library.setSkins(library.skins, stored.title);
+    }
+    const vis = presets.findIndex((preset) => preset.name === settings.visPreset);
+    if (vis >= 0) {
+      presetIndex = vis;
+      milk.load(presets[vis].text);
+    }
+    if (settings.bands) {
+      for (let i = 0; i < settings.bands.length && i < 11; i++) player.setEqSlider(i, settings.bands[i]);
+    }
+    player.setEqEnabled(!!settings.eqOn);
+    if (typeof settings.volume === "number") player.setVolume(settings.volume);
+    if (typeof settings.balance === "number") player.setBalance(settings.balance);
+    if (player.shuffleOn() !== !!settings.shuffle) player.toggleShuffle();
+    for (let i = 0; i < 4 && player.repeatMode() !== settings.repeat; i++) player.cycleRepeat();
+    if (settings.eqPreset && player.applyPreset(settings.eqPreset)) {
+      eqPresetName = settings.eqPreset;
+      const names = list(player.presetNames());
+      const index = names.indexOf(settings.eqPreset);
+      if (index >= 0) eqPresetIndex = index;
+    }
+    engine.applyKnobs();
+  } finally {
+    restoring = false;
+  }
+}
 requestAnimationFrame(tick);
 
 async function boot() {
@@ -172,18 +294,25 @@ async function boot() {
       skinBytes.set(name, { title, bytes });
       cards.push({ name, title, image: preview(bytes, title), bundled: true });
     }
+    bundledSkinKeys.clear();
+    for (const name of catalog.skins) bundledSkinKeys.add(name);
     library.setSkins(cards, "AMPINATOR");
     presets = [];
+    bundledPresetNames.clear();
     for (const name of catalog.presets) {
       const text = await fetch(`${base}presets/${encodeURIComponent(name)}`).then((res) => res.text());
       presets.push({ name, text });
+      bundledPresetNames.add(name);
     }
     const tunnel = presets.findIndex((preset) => preset.name.toLowerCase().includes("tunnel"));
     presetIndex = tunnel >= 0 ? tunnel : 0;
     if (presets[presetIndex]) milk.load(presets[presetIndex].text);
+    await restoreSaved();
+    library.setPresets(presetItems());
     draw();
     await ensureVis();
     await restoreFolder();
+    await restoreFileHandles();
     if (import.meta.env.PROD && "serviceWorker" in navigator) {
       await navigator.serviceWorker.register(`${base}sw.js`);
     }
@@ -282,7 +411,7 @@ function landscape(): boolean {
   return window.innerWidth > window.innerHeight;
 }
 
-function hit(event: PointerEvent): Spot {
+function hit(event: { clientX: number; clientY: number }): Spot {
   const box = skinCanvas.getBoundingClientRect();
   return player.hit(event.clientX - box.left, event.clientY - box.top, box.width, box.height, landscape());
 }
@@ -314,6 +443,7 @@ function moveSlider(spot: Spot, event: PointerEvent) {
     player.setEqSlider(spot.extra + 1, vertical(spot, y));
   }
   engine.applyKnobs();
+  remember();
   draw();
 }
 
@@ -357,7 +487,7 @@ async function activate(spot: Spot) {
       engine.applyKnobs();
       break;
     case "EQ_PRESETS":
-      cyclePresetEq();
+      openEqPresets(spot);
       break;
     case "CLOSE":
       if (spot.extra === 0) {
@@ -459,6 +589,7 @@ async function startIndex(index: number, loop: boolean) {
   await engine.unlock();
   engine.playCurrent(loop || track.uri === engine.toneUri());
   engine.applyKnobs();
+  library.setCurrent(track.uri);
   syncSession();
   draw();
 }
@@ -470,19 +601,21 @@ async function testTone() {
   await startIndex(index, true);
 }
 
-async function takeFiles(list: FileList | File[]) {
+async function takeFiles(list: FileList | File[], playNow = true) {
   const found = await songsFromList(list);
   for (const file of found.skins) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     applySkin(bytes, skinTitle(file.name), file.name);
   }
   for (const file of found.milks) {
-    const text = await file.text();
-    presets.push({ name: file.name, text });
-    presetIndex = presets.length - 1;
-    milk.load(text);
+    if (!presets.some((preset) => preset.name === file.name)) presets.push({ name: file.name, text: await file.text() });
+    presetIndex = presets.findIndex((preset) => preset.name === file.name);
+    if (presetIndex < 0) presetIndex = 0;
+    milk.load(presets[presetIndex].text);
+    library.setPresets(presetItems());
   }
-  if (found.songs.length) await enqueue(found.songs, player.status() !== "PLAYING");
+  if (found.skins.length || found.milks.length) await persistImports();
+  if (found.songs.length) await enqueue(found.songs, playNow && player.status() !== "PLAYING");
   rebuildSkinCards();
   draw();
 }
@@ -491,16 +624,37 @@ async function enqueue(list: Song[], playNow: boolean) {
   let first = -1;
   for (const song of list) {
     songs.set(song.uri, song);
-    const index = player.addTrack(song.uri, song.title, song.artist, song.album, 0);
+    let index = trackIndex(song.uri);
+    if (index < 0) index = player.addTrack(song.uri, song.title, song.artist, song.album, song.durationMs || 0);
     if (first < 0) first = index;
+  }
+  library.setSongs([...songs.values()]);
+  draw();
+  if (playNow && first >= 0) await startIndex(first, false);
+  void hydrate(list);
+}
+
+async function hydrate(list: Song[]) {
+  for (const song of list) {
+    const index = trackIndex(song.uri);
+    if (index < 0 || engine.has(song.uri)) {
+      if (index >= 0) song.durationMs = player.track(index).durationMs || song.durationMs;
+      continue;
+    }
     try {
       await engine.decode(song.uri, await song.file.arrayBuffer());
+      song.durationMs = player.track(index).durationMs || song.durationMs;
     } catch {
       player.markUnplayable(index);
     }
+    library.setSongs([...songs.values()]);
+    draw();
   }
-  if (playNow && first >= 0) await startIndex(first, false);
-  library.setSongs([...songs.values()]);
+}
+
+function trackIndex(uri: string): number {
+  for (let i = 0; i < player.trackCount(); i++) if (player.track(i).uri === uri) return i;
+  return -1;
 }
 
 async function openFolder() {
@@ -514,13 +668,50 @@ async function openFolder() {
   folderInput.click();
 }
 
+async function openFiles() {
+  const picker = (window as Window & {
+    showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<FileSystemFileHandle[]>;
+  }).showOpenFilePicker;
+  if (picker) {
+    try {
+      const handles = await picker({ multiple: true });
+      const existing = await idbGet<FileSystemFileHandle[]>("fileHandles") ?? [];
+      await idbSet("fileHandles", [...existing, ...handles]);
+      const files: File[] = [];
+      for (const handle of handles) files.push(await handle.getFile());
+      await takeFiles(files);
+    } catch {
+      /* picker dismissed */
+    }
+    return;
+  }
+  fileInput.accept = "audio/*,.wsz,.milk,.m3u";
+  fileInput.click();
+}
+
 async function restoreFolder() {
   const handle = await idbGet<FileSystemDirectoryHandle>("dir");
   if (!handle?.queryPermission) return;
   const perm = await handle.queryPermission({ mode: "read" });
   if (perm !== "granted") return;
   const files = await walkDirectory(handle);
-  await takeFiles(files);
+  await takeFiles(files, false);
+}
+
+async function restoreFileHandles() {
+  const handles = await idbGet<FileSystemFileHandle[]>("fileHandles");
+  if (!handles?.length) return;
+  const files: File[] = [];
+  for (const handle of handles) {
+    try {
+      const perm = await handle.queryPermission?.({ mode: "read" });
+      if (perm && perm !== "granted") continue;
+      files.push(await handle.getFile());
+    } catch {
+      /* handle expired or permission missing */
+    }
+  }
+  if (files.length) await takeFiles(files, false);
 }
 
 function applySkin(bytes: Uint8Array, title: string, key = title) {
@@ -529,8 +720,13 @@ function applySkin(bytes: Uint8Array, title: string, key = title) {
   for (const file of files) player.addFile(file.name, file.data);
   const warnings = player.finishSkin(title, true);
   activeSkin = title;
+  activeSkinKey = key;
   if (warnings) debug.skinWarnings = warnings;
+  else debug.skinWarnings = "";
   skinBytes.set(key, { title, bytes });
+  library.active = title;
+  remember();
+  if (bundledSkinKeys.size > 0 && !bundledSkinKeys.has(key)) void persistImports();
   draw();
 }
 
@@ -546,7 +742,7 @@ function preview(bytes: Uint8Array, title: string): RgbaImage {
 function rebuildSkinCards() {
   const cards: SkinCard[] = [];
   for (const [name, stored] of skinBytes) {
-    cards.push({ name, title: stored.title, image: preview(stored.bytes, stored.title), bundled: true });
+    cards.push({ name, title: stored.title, image: preview(stored.bytes, stored.title), bundled: bundledSkinKeys.has(name) });
   }
   library.setSkins(cards, activeSkin);
 }
@@ -555,15 +751,66 @@ function loadPreset(index: number) {
   if (!presets.length) return;
   presetIndex = (index + presets.length) % presets.length;
   milk.load(presets[presetIndex].text);
+  library.setPresets(presetItems());
+  remember();
   if (menuOpen) renderMenu();
 }
 
-function cyclePresetEq() {
+function presetItems() {
+  return presets.map((preset, index) => ({ name: preset.name, current: index === presetIndex }));
+}
+
+function openEqPresets(spot: Spot) {
   const names = list(player.presetNames());
-  if (!names.length) return;
-  eqPresetIndex = (eqPresetIndex + 1) % names.length;
-  player.applyPreset(names[eqPresetIndex]);
+  showFlyout(spot.left, spot.bottom + 4, names.map((name) => ({
+    label: name,
+    on: name === eqPresetName,
+    run: () => applyEqPreset(name),
+  })));
+}
+
+function applyEqPreset(name: string) {
+  const names = list(player.presetNames());
+  const index = names.indexOf(name);
+  if (index < 0) return;
+  eqPresetIndex = index;
+  eqPresetName = name;
+  player.applyPreset(name);
   engine.applyKnobs();
+  remember();
+  draw();
+}
+
+function openVisPresetMenu(x: number, y: number) {
+  showFlyout(x, y, presets.map((preset, index) => ({
+    label: preset.name,
+    on: index === presetIndex,
+    run: () => loadPreset(index),
+  })));
+}
+
+function showFlyout(x: number, y: number, items: { label: string; on: boolean; run: () => void }[]) {
+  flyout.hidden = false;
+  flyout.style.left = `${Math.max(8, Math.min(x, window.innerWidth - 280))}px`;
+  flyout.style.top = `${Math.max(8, Math.min(y, window.innerHeight - 220))}px`;
+  flyout.replaceChildren();
+  for (const item of items) {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = item.on ? "on" : "";
+    el.textContent = (item.on ? "● " : "") + item.label;
+    el.addEventListener("click", (event) => {
+      event.stopPropagation();
+      item.run();
+      closeFlyout();
+    });
+    flyout.append(el);
+  }
+}
+
+function closeFlyout() {
+  flyout.hidden = true;
+  flyout.replaceChildren();
 }
 
 function toggleMenu(anchor: Spot) {
@@ -581,6 +828,7 @@ function toggleMenu(anchor: Spot) {
 function closeMenu() {
   menuOpen = false;
   menu.hidden = true;
+  closeFlyout();
 }
 
 function editPlaylist(change: () => void) {
