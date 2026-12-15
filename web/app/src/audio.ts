@@ -14,6 +14,7 @@ export class Engine {
   private speaker: HTMLAudioElement | null = null;
   private speakerOn = false;
   private speakerUnlocked = false;
+  private speakerUrl = "";
   private urls = new Map<string, string>();
   private buffers = new Map<string, AudioBuffer>();
   private sizes = new Map<string, number>();
@@ -48,8 +49,10 @@ export class Engine {
     node.connect(this.panner);
     this.panner.connect(this.volume);
     this.volume.connect(this.analyser);
-    this.analyser.connect(this.ctx.destination);
     this.applyKnobs();
+    this.ctx.addEventListener("statechange", () => {
+      if (this.ctx.state === "suspended" && this.playing) this.handOff();
+    });
   }
 
   async unlock(): Promise<void> {
@@ -175,55 +178,33 @@ export class Engine {
     this.player.learnDuration(this.indexOf(uri), Math.round(buffer.duration * 1000));
   }
 
-  /** A tap has to start the element once. Later, the lock screen can resume it. */
+  /** Start the element during a tap so Android can keep it after the screen locks. */
   async unlockSpeaker(): Promise<void> {
-    if (this.speakerUnlocked) return;
-    const audio = this.ensureSpeaker();
-    audio.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-    try {
-      await audio.play();
-      audio.pause();
-      this.speakerUnlocked = true;
-    } catch {
-      return;
-    }
-    audio.removeAttribute("src");
-    audio.load();
+    if (!this.playing) return;
+    this.followOnElement();
   }
 
-  /** Chrome suspends Web Audio when the screen locks. An audio element keeps playing. */
+  /**
+   * The element is already playing. Raising its volume does not need a new
+   * play() call, which Chrome would reject once the screen is locking.
+   */
   handOff(): void {
-    if (!this.playing || this.speakerOn) return;
-    const url = this.urls.get(this.uri);
-    if (!url) return;
-    this.offset = this.positionSec();
-    this.stopSource();
-    const audio = this.ensureSpeaker();
-    const start = () => {
-      const duration = audio.duration;
-      if (Number.isFinite(duration) && duration > 0) {
-        audio.currentTime = Math.min(this.offset, Math.max(0, duration - 0.05));
-      }
-      audio.volume = Math.max(0, Math.min(1, this.player.volume() / 100));
-      void audio.play().then(() => {
-        this.playing = true;
-      }).catch(() => {
-        this.speakerOn = false;
-        if (document.visibilityState === "visible") this.playCurrent(this.uri === TONE);
-      });
-    };
+    if (!this.playing) return;
+    const audio = this.speaker;
+    if (!audio || !this.urls.get(this.uri)) return;
     this.speakerOn = true;
-    if (audio.src !== url) {
-      audio.src = url;
-      audio.addEventListener("loadedmetadata", start, { once: true });
-    } else start();
+    audio.muted = false;
+    audio.volume = this.userVolume();
+    this.volume.gain.value = 0;
+    if (audio.paused) void audio.play().catch(() => undefined);
   }
 
   handBack(): void {
     if (!this.speakerOn || !this.speaker) return;
     this.offset = this.speaker.currentTime || this.offset;
-    this.speaker.pause();
+    this.speaker.volume = 0;
     this.speakerOn = false;
+    this.applyKnobs();
     if (this.playing) this.playCurrent(this.uri === TONE);
   }
 
@@ -252,6 +233,7 @@ export class Engine {
     source.buffer = buffer;
     source.loop = loop;
     source.connect(this.preamp);
+    source.connect(this.analyser);
     const offset = Math.min(this.offset, Math.max(0, buffer.duration - 0.05));
     source.start(0, offset);
     this.startedAt = this.ctx.currentTime - offset;
@@ -259,12 +241,43 @@ export class Engine {
     this.uri = track.uri;
     this.playing = true;
     source.onended = () => {
-      if (this.source !== source || source.loop) return;
+      if (this.speakerOn || this.source !== source || source.loop) return;
       this.playing = false;
       this.offset = 0;
       this.player.onEnded();
       if (this.player.status() === "PLAYING") this.playCurrent(false);
     };
+    this.followOnElement();
+  }
+
+  private userVolume(): number {
+    return Math.max(0, Math.min(1, this.player.volume() / 100));
+  }
+
+  /** Keep an audio element in the playing state for the whole song, not only after hide. */
+  private followOnElement() {
+    const url = this.urls.get(this.uri);
+    if (!url) return;
+    const audio = this.ensureSpeaker();
+    audio.loop = this.uri === TONE;
+    const start = () => {
+      if (this.uri !== trackUri) return;
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        const at = Math.min(this.speakerOn ? audio.currentTime : this.positionSec(), Math.max(0, audio.duration - 0.05));
+        if (Math.abs(audio.currentTime - at) > 0.4) audio.currentTime = at;
+      }
+      audio.muted = false;
+      audio.volume = this.userVolume();
+      void audio.play().then(() => {
+        this.speakerUnlocked = true;
+      }).catch(() => undefined);
+    };
+    const trackUri = this.uri;
+    if (this.speakerUrl !== url) {
+      this.speakerUrl = url;
+      audio.src = url;
+      audio.addEventListener("loadedmetadata", start, { once: true });
+    } else start();
   }
 
   pause() {
@@ -301,7 +314,10 @@ export class Engine {
       this.bands[i].gain.value = on ? this.player.sliderDb(this.player.eqSlider(i + 1)) : 0;
     }
     this.panner.pan.value = this.player.balance() / 100;
-    this.volume.gain.value = this.player.volume() / 100;
+    // The audio element is what Android keeps playing. The Web Audio graph stays
+    // silent so the song is not heard twice.
+    this.volume.gain.value = 0;
+    if (this.speaker) this.speaker.volume = this.userVolume();
   }
 
   private positionSec(): number {

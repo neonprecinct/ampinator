@@ -416,10 +416,8 @@ async function syncWake() {
 document.addEventListener("visibilitychange", () => {
   void syncWake();
   if (document.visibilityState === "hidden") engine.handOff();
-  else engine.handBack();
 });
 document.addEventListener("freeze", () => engine.handOff());
-document.addEventListener("resume", () => engine.handBack());
 window.addEventListener("pointerdown", () => {
   if (engine.playing && !wakeSentinel) void syncWake();
 });
