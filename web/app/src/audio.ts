@@ -195,7 +195,6 @@ export class Engine {
     this.speakerOn = true;
     audio.muted = false;
     audio.volume = this.userVolume();
-    this.volume.gain.value = 0;
     if (audio.paused) void audio.play().catch(() => undefined);
   }
 
@@ -233,7 +232,6 @@ export class Engine {
     source.buffer = buffer;
     source.loop = loop;
     source.connect(this.preamp);
-    source.connect(this.analyser);
     const offset = Math.min(this.offset, Math.max(0, buffer.duration - 0.05));
     source.start(0, offset);
     this.startedAt = this.ctx.currentTime - offset;
@@ -314,9 +312,9 @@ export class Engine {
       this.bands[i].gain.value = on ? this.player.sliderDb(this.player.eqSlider(i + 1)) : 0;
     }
     this.panner.pan.value = this.player.balance() / 100;
-    // The audio element is what Android keeps playing. The Web Audio graph stays
-    // silent so the song is not heard twice.
-    this.volume.gain.value = 0;
+    // MilkDrop and the analyzer read this gain. The element is the speaker,
+    // and nothing after this node reaches the audio output.
+    this.volume.gain.value = this.userVolume();
     if (this.speaker) this.speaker.volume = this.userVolume();
   }
 
