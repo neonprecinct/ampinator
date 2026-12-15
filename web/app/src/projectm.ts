@@ -23,6 +23,18 @@ export class Milk {
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
+  async prepare(): Promise<void> {
+    const base = import.meta.env.BASE_URL;
+    try {
+      const wasm = await fetch(`${base}projectm/projectm.wasm`);
+      if (!wasm.ok) throw new Error("projectM wasm unavailable");
+      await wasm.arrayBuffer();
+      await import("./generated/projectm.js");
+    } catch (err) {
+      this.error = err instanceof Error ? err.message : "projectM failed to load";
+    }
+  }
+
   async start(width: number, height: number): Promise<boolean> {
     const w = Math.max(16, width | 0);
     const h = Math.max(16, height | 0);

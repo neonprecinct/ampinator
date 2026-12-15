@@ -1,4 +1,4 @@
-const CACHE = "ampinator-shell-v10";
+const CACHE = "ampinator-shell-v11";
 
 function shellUrl(name) {
   return new URL(name, self.registration.scope).href;
@@ -10,6 +10,7 @@ self.addEventListener("install", (event) => {
       self.registration.scope,
       shellUrl("index.html"),
       shellUrl("manifest.webmanifest"),
+      shellUrl("projectm/projectm.wasm"),
     ])).then(() => self.skipWaiting()),
   );
 });
@@ -25,15 +26,23 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  event.respondWith(
-    fetch(request)
-      .then((response) => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(request).then((hit) => hit || caches.match(shellUrl("index.html")))),
-  );
+  const navigate = request.mode === "navigate";
+  event.respondWith((async () => {
+    try {
+      const response = await fetch(request);
+      if (response.ok) {
+        const cache = await caches.open(CACHE);
+        await cache.put(request, response.clone());
+      }
+      return response;
+    } catch {
+      const hit = await caches.match(request);
+      if (hit) return hit;
+      if (navigate) {
+        const shell = await caches.match(shellUrl("index.html"));
+        if (shell) return shell;
+      }
+      return new Response("offline", { status: 504, statusText: "offline" });
+    }
+  })());
 });

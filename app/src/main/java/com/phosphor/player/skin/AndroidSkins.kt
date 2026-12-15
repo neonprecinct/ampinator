@@ -40,6 +40,7 @@ class SkinLibrary(private val context: Context) {
         Triple(SkinIds.KITCHEN_TABLE, "skins/kitchen-table-radio.wsz", "Kitchen Table Radio"),
         Triple(SkinIds.MODULAR_SYNTH, "skins/modular-synth-rack.wsz", "Modular Synth Rack"),
         Triple(SkinIds.NIGHT_BUS, "skins/phosphor-night-bus.wsz", "Ampinator Night Bus"),
+        Triple(SkinIds.BAYSIDE, "skins/bayside.wsz", "Bayside"),
         Triple(SkinIds.POCKET_CASSETTE, "skins/pocket-cassette-deck.wsz", "Pocket Cassette Deck"),
         Triple(SkinIds.SHORTWAVE, "skins/shortwave.wsz", "Shortwave"),
         Triple(SkinIds.SMOKED_GLASS, "skins/smoked-glass.wsz", "Smoked Glass"),

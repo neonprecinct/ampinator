@@ -843,7 +843,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyKeepScreen() {
-        val hold = resumed && (plugins.fullscreen || keepScreenPref())
+        val playing = bridge?.playlist?.status == PlayStatus.PLAYING
+        val hold = resumed && (playing || plugins.fullscreen || keepScreenPref())
         if (hold) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -1528,6 +1529,7 @@ class MainActivity : ComponentActivity() {
         view.audioBanner = PermissionGate.audioBanner(granted(audioPermission()))
         view.renderState = snapshot(bridge)
         view.invalidate()
+        applyKeepScreen()
         if (libraryOpen) positionLibrary()
         if (resumed && visMode != VisMode.OFF && hasMic()) startVisLoop()
         plugins.screenOn = screenOn

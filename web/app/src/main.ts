@@ -296,6 +296,11 @@ requestAnimationFrame(tick);
 async function boot() {
   try {
     const base = import.meta.env.BASE_URL;
+    if (import.meta.env.PROD && "serviceWorker" in navigator) {
+      await navigator.serviceWorker.register(`${base}sw.js`);
+      await navigator.serviceWorker.ready;
+    }
+    await milk.prepare();
     const catalog = await fetch(`${base}catalog.json`).then((res) => res.json()) as { skins: string[]; presets: string[] };
     const phosphor = await fetch(`${base}skins/phosphor.wsz`).then((res) => res.arrayBuffer());
     applySkin(new Uint8Array(phosphor), "Ampinator", "phosphor.wsz");
@@ -324,9 +329,10 @@ async function boot() {
     library.setPresets(presetItems());
     draw();
     await ensureVis();
-    await restoreListening();
-    if (import.meta.env.PROD && "serviceWorker" in navigator) {
-      await navigator.serviceWorker.register(`${base}sw.js`);
+    try {
+      await restoreListening();
+    } catch (err) {
+      debug.freeSong = err instanceof Error ? err.message : "free song failed";
     }
     debug.ready = true;
   } catch (err) {
@@ -352,8 +358,50 @@ function tick() {
   debug.preset = presets[presetIndex]?.name ?? "";
   debug.milk = milk.alive();
   debug.milkError = milk.error;
+  const wantWake = engine.playing && document.visibilityState === "visible";
+  if (wantWake !== wakeWanted) void syncWake();
   requestAnimationFrame(tick);
 }
+
+let wakeSentinel: WakeLockSentinel | null = null;
+let wakeWanted = false;
+
+async function syncWake() {
+  wakeWanted = engine.playing && document.visibilityState === "visible";
+  if (!("wakeLock" in navigator)) {
+    debug.wake = "unsupported";
+    return;
+  }
+  if (!wakeWanted) {
+    const held = wakeSentinel;
+    wakeSentinel = null;
+    if (held) {
+      try { await held.release(); } catch { /* already released */ }
+    }
+    debug.wake = "off";
+    return;
+  }
+  if (wakeSentinel) return;
+  try {
+    const sentinel = await navigator.wakeLock.request("screen");
+    if (!engine.playing || document.visibilityState !== "visible") {
+      await sentinel.release();
+      return;
+    }
+    wakeSentinel = sentinel;
+    sentinel.addEventListener("release", () => {
+      if (wakeSentinel === sentinel) wakeSentinel = null;
+    });
+    debug.wake = "held";
+  } catch (err) {
+    debug.wake = err instanceof Error ? err.name : "blocked";
+  }
+}
+
+document.addEventListener("visibilitychange", () => void syncWake());
+window.addEventListener("pointerdown", () => {
+  if (engine.playing && !wakeSentinel) void syncWake();
+});
 
 function draw() {
   const box = skinCanvas.getBoundingClientRect();

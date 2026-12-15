@@ -28,8 +28,9 @@ class BundledSkinTest {
             "kitchen-table-radio.wsz" to "Kitchen Table Radio",
             "candy-colored-pocket.wsz" to "Candy Colored Pocket",
             "phosphor-night-bus.wsz" to "Ampinator Night Bus",
+            "bayside.wsz" to "Bayside",
         )
-        assertEquals(16, skins.size)
+        assertEquals(17, skins.size)
         for ((file, title) in skins) {
             val skin = SkinLoader.load(resource(file), title)
             assertTrue("$title warnings ${skin.warnings}", skin.warnings.none { it.contains("decode") || it.contains("no main") })

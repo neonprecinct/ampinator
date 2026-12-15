@@ -61,6 +61,7 @@ private enum class BigVis { BARS, STAND_IN }
 
 private val BUNDLED = listOf(
     "phosphor.wsz" to "AMPINATOR",
+    "bayside.wsz" to "BAYSIDE",
     "brass-bedside-receiver.wsz" to "BRASS BEDSIDE RECEIVER",
     "candy-colored-pocket.wsz" to "CANDY COLORED POCKET",
     "cyberpunk-terminal.wsz" to "CYBERPUNK TERMINAL",

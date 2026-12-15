@@ -60,12 +60,13 @@ object SkinIds {
     const val KITCHEN_TABLE = "kitchen-table-radio"
     const val CANDY_POCKET = "candy-colored-pocket"
     const val NIGHT_BUS = "phosphor-night-bus"
+    const val BAYSIDE = "bayside"
 
     /** Shipped inside the apk. These stay selected across relaunch even before the library scans assets. */
     val BUNDLED = setOf(
         PHOSPHOR, PHOSPHOR_MINE, NEON_BUBBLEGUM, EMBER, XT,
         SHORTWAVE, CYBERPUNK, POCKET_CASSETTE, PIXEL_PET, MODULAR_SYNTH, VAPORWAVE,
-        BRASS_BEDSIDE, SMOKED_GLASS, KITCHEN_TABLE, CANDY_POCKET, NIGHT_BUS,
+        BRASS_BEDSIDE, SMOKED_GLASS, KITCHEN_TABLE, CANDY_POCKET, NIGHT_BUS, BAYSIDE,
     )
 
     fun importedFileName(displayName: String): String {
