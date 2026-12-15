@@ -120,10 +120,6 @@ skinCanvas.addEventListener("pointerdown", (event) => {
     return;
   }
   closeMenu();
-  if (spot.control === "VISUALIZER" && !landscape()) {
-    void toggleFull();
-    return;
-  }
   if (isSlider(spot.control)) {
     slider = spot;
     skinCanvas.setPointerCapture(event.pointerId);
@@ -148,6 +144,16 @@ skinCanvas.addEventListener("pointerup", (event) => {
     return;
   }
   player.clearPressed();
+  if (spot.control === "VISUALIZER" && spot.bottom - spot.top < 80) {
+    debug.analyzer = player.cycleAnalyzer();
+    draw();
+    return;
+  }
+  if (spot.control === "CLUTTER_V") {
+    debug.analyzer = player.cycleAnalyzer();
+    draw();
+    return;
+  }
   if (spot.control) void activate(spot);
   draw();
 });
@@ -345,6 +351,7 @@ function tick() {
     player.notePosition(engine.positionMs());
     const levels = engine.bars();
     player.setBars(levels);
+    player.setWave(engine.wave());
     debug.bars = levels;
     debug.kbps = engine.kbpsLabel;
     debug.khz = engine.khzLabel;
@@ -356,6 +363,7 @@ function tick() {
   if (engine.playing || !visSized) draw();
   debug.audio = engine.playing ? engine.ctx.state : "idle";
   debug.preset = presets[presetIndex]?.name ?? "";
+  debug.analyzer = player.analyzerMode();
   debug.milk = milk.alive();
   debug.milkError = milk.error;
   const wantWake = engine.playing && document.visibilityState === "visible";
@@ -403,9 +411,49 @@ window.addEventListener("pointerdown", () => {
   if (engine.playing && !wakeSentinel) void syncWake();
 });
 
+let lastFrame: PlayerFrame | null = null;
+let pointerX = 0;
+let pointerY = 0;
+let swipeArmed = false;
+
+window.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  pointerX = event.clientX;
+  pointerY = event.clientY;
+  swipeArmed = false;
+}, true);
+window.addEventListener("pointermove", (event) => {
+  if (landscape() || full || slider) return;
+  const dx = event.clientX - pointerX;
+  const dy = event.clientY - pointerY;
+  if (!swipeArmed && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy) && pointInPlaylist(pointerX, pointerY)) swipeArmed = true;
+}, true);
+window.addEventListener("pointerup", (event) => {
+  if (!swipeArmed) return;
+  swipeArmed = false;
+  if (event.clientX - pointerX > 48 && !full) {
+    event.preventDefault();
+    event.stopPropagation();
+    void toggleFull();
+  }
+}, true);
+
+function pointInPlaylist(clientX: number, clientY: number): boolean {
+  if (!lastFrame) return false;
+  const box = skinCanvas.getBoundingClientRect();
+  const x = clientX - box.left;
+  const y = clientY - box.top;
+  for (const win of list(lastFrame.windows)) {
+    if (win.id !== "PLAYLIST") continue;
+    return x >= win.x && y >= win.y && x < win.x + win.w && y < win.y + win.h;
+  }
+  return false;
+}
+
 function draw() {
   const box = skinCanvas.getBoundingClientRect();
   const frame = player.frame(Math.round(box.width), Math.round(box.height), landscape());
+  lastFrame = frame;
   paint(skinCanvas, frame);
   placeVis(frame);
   placeHandles(frame);

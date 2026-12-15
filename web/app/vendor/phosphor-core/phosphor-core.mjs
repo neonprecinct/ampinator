@@ -5418,6 +5418,10 @@ function VisMode_BARS_getInstance() {
   VisMode_initEntries();
   return VisMode_BARS_instance;
 }
+function VisMode_SCOPE_getInstance() {
+  VisMode_initEntries();
+  return VisMode_SCOPE_instance;
+}
 function VisMode_OFF_getInstance() {
   VisMode_initEntries();
   return VisMode_OFF_instance;
@@ -6266,7 +6270,7 @@ function paintWindow($this, active, base, window_0, state) {
       tmp_2 = FrameComposer_instance.yp(state, graph);
       break;
     case 2:
-      tmp_2 = FrameComposer_instance.bq(state, active.qr_1, window_0.vd_1, window_0.wd_1, window_0.ud_1, $this.zt_1, true);
+      tmp_2 = FrameComposer_instance.bq(state, active.qr_1, window_0.vd_1, window_0.wd_1, window_0.ud_1, $this.bu_1, true);
       break;
     case 3:
       tmp_2 = FrameComposer_instance.aq(window_0.vd_1, window_0.wd_1, false);
@@ -6281,7 +6285,7 @@ function paintWindow($this, active, base, window_0, state) {
   return new WindowFrame(window_0.ud_1.z1_1, window_0.vd_1, window_0.wd_1, window_0.xd_1, window_0.yd_1, window_0.zd_1, window_0.ae_1, rgba($this, buffer.kl_1));
 }
 function layoutOf($this, width, height, landscape) {
-  return LayoutEngine_instance.ui(new LayoutRequest(coerceAtLeast(width, 1), coerceAtLeast(height, 1), landscape, VOID, $this.vt_1, $this.wt_1, $this.xt_1, $this.yt_1, RightPanelContent_VISUALIZER_getInstance(), VOID, VOID, VOID, $this.jt_1.gk().j()));
+  return LayoutEngine_instance.ui(new LayoutRequest(coerceAtLeast(width, 1), coerceAtLeast(height, 1), landscape, VOID, $this.xt_1, $this.yt_1, $this.zt_1, $this.au_1, RightPanelContent_VISUALIZER_getInstance(), VOID, VOID, VOID, $this.jt_1.gk().j(), VOID, VOID, 48.0));
 }
 function state($this) {
   var tracks = $this.jt_1.gk();
@@ -6331,59 +6335,32 @@ function state($this) {
   var transport = tmp_0;
   var item_0 = $this.jt_1.ik();
   var title = item_0 == null ? 'AMPINATOR - DROP AUDIO OR OPEN A FOLDER' : isBlank(item_0.fj_1) ? item_0.ej_1 : item_0.fj_1 + ' - ' + item_0.ej_1;
-  var tmp_1;
-  var tmp_2;
-  if (transport.equals(TransportStatus_STOPPED_getInstance())) {
-    var tmp$ret$6;
-    $l$block: {
-      // Inline function 'kotlin.collections.all' call
-      var indexedObject = $this.rt_1;
-      var inductionVariable = 0;
-      var last = indexedObject.length;
-      while (inductionVariable < last) {
-        var element_0 = indexedObject[inductionVariable];
-        inductionVariable = inductionVariable + 1 | 0;
-        // Inline function 'com.phosphor.web.WebPlayer.state.<anonymous>' call
-        if (!(element_0 === 0)) {
-          tmp$ret$6 = false;
-          break $l$block;
-        }
-      }
-      tmp$ret$6 = true;
-    }
-    tmp_2 = tmp$ret$6;
-  } else {
-    tmp_2 = false;
-  }
-  if (tmp_2) {
-    tmp_1 = null;
-  } else {
-    var tmp_3 = VisMode_BARS_getInstance();
-    // Inline function 'kotlin.collections.copyOf' call
-    // Inline function 'kotlin.js.asDynamic' call
-    var tmp_4 = $this.rt_1.slice();
-    var tmp_5 = new Int32Array(76);
-    // Inline function 'kotlin.collections.copyOf' call
-    // Inline function 'kotlin.js.asDynamic' call
-    var tmp$ret$10 = $this.st_1.slice();
-    tmp_1 = new VisFrame(tmp_3, tmp_4, tmp_5, tmp$ret$10);
-  }
-  var vis = tmp_1;
-  var tmp_6 = $this.jt_1.wj_1;
+  var tmp_1 = $this.tt_1;
+  // Inline function 'kotlin.collections.copyOf' call
+  // Inline function 'kotlin.js.asDynamic' call
+  var tmp_2 = $this.rt_1.slice();
+  // Inline function 'kotlin.collections.copyOf' call
+  // Inline function 'kotlin.js.asDynamic' call
+  var tmp_3 = $this.st_1.slice();
+  // Inline function 'kotlin.collections.copyOf' call
+  // Inline function 'kotlin.js.asDynamic' call
+  var tmp$ret$10 = $this.ut_1.slice();
+  var vis = new VisFrame(tmp_1, tmp_2, tmp_3, tmp$ret$10);
+  var tmp_4 = $this.jt_1.wj_1;
   var tmp2_elvis_lhs = item_0 == null ? null : item_0.hj_1;
-  var tmp_7 = tmp2_elvis_lhs == null ? new Long(0, 0) : tmp2_elvis_lhs;
-  var tmp_8 = $this.au_1;
-  var tmp_9 = $this.bu_1;
-  var tmp_10 = transport.equals(TransportStatus_STOPPED_getInstance()) ? 0 : $this.cu_1;
-  var tmp_11 = $this.nt_1;
-  var tmp_12 = $this.ot_1;
-  var tmp_13 = $this.jt_1.xj_1;
-  var tmp_14 = !$this.jt_1.yj_1.equals(RepeatMode_OFF_getInstance());
-  var tmp_15 = $this.pt_1;
+  var tmp_5 = tmp2_elvis_lhs == null ? new Long(0, 0) : tmp2_elvis_lhs;
+  var tmp_6 = $this.cu_1;
+  var tmp_7 = $this.du_1;
+  var tmp_8 = transport.equals(TransportStatus_STOPPED_getInstance()) ? 0 : $this.eu_1;
+  var tmp_9 = $this.nt_1;
+  var tmp_10 = $this.ot_1;
+  var tmp_11 = $this.jt_1.xj_1;
+  var tmp_12 = !$this.jt_1.yj_1.equals(RepeatMode_OFF_getInstance());
+  var tmp_13 = $this.pt_1;
   // Inline function 'kotlin.collections.copyOf' call
   // Inline function 'kotlin.js.asDynamic' call
   var tmp$ret$12 = $this.qt_1.slice();
-  return new RenderState(transport, tmp_6, tmp_7, VOID, VOID, title, VOID, tmp_8, tmp_9, tmp_10, tmp_11, tmp_12, tmp_13, tmp_14, tmp_15, VOID, tmp$ret$12, $this.tt_1, $this.ut_1, VOID, $this.xt_1, $this.yt_1, $this.vt_1, $this.wt_1, vis, VOID, VOID, rows, $this.zt_1, VOID, TrackText_getInstance().qj(total));
+  return new RenderState(transport, tmp_4, tmp_5, VOID, VOID, title, VOID, tmp_6, tmp_7, tmp_8, tmp_9, tmp_10, tmp_11, tmp_12, tmp_13, VOID, tmp$ret$12, $this.vt_1, $this.wt_1, VOID, $this.zt_1, $this.au_1, $this.xt_1, $this.yt_1, vis, VOID, VOID, rows, $this.bu_1, VOID, TrackText_getInstance().qj(total));
 }
 function control($this, name) {
   var tmp;
@@ -6461,17 +6438,19 @@ function WebPlayer() {
   }
   tmp_0.qt_1 = tmp_2;
   this.rt_1 = new Int32Array(19);
-  this.st_1 = new Int32Array(19);
-  this.tt_1 = null;
-  this.ut_1 = -1;
-  this.vt_1 = true;
-  this.wt_1 = true;
-  this.xt_1 = false;
-  this.yt_1 = false;
-  this.zt_1 = 0;
-  this.au_1 = '';
-  this.bu_1 = '';
-  this.cu_1 = 2;
+  this.st_1 = new Int32Array(76);
+  this.tt_1 = VisMode_BARS_getInstance();
+  this.ut_1 = new Int32Array(19);
+  this.vt_1 = null;
+  this.wt_1 = -1;
+  this.xt_1 = true;
+  this.yt_1 = true;
+  this.zt_1 = false;
+  this.au_1 = false;
+  this.bu_1 = 0;
+  this.cu_1 = '';
+  this.du_1 = '';
+  this.eu_1 = 2;
 }
 protoOf(WebPlayer).beginFiles = function () {
   this.kt_1.z3();
@@ -6826,44 +6805,83 @@ protoOf(WebPlayer).setBars = function (packed) {
       var tmp2_elvis_lhs = tmp1_safe_receiver == null ? null : coerceIn(tmp1_safe_receiver, 0, 16);
       var value = tmp2_elvis_lhs == null ? 0 : tmp2_elvis_lhs;
       this.rt_1[i] = value;
-      if (value >= this.st_1[i]) {
-        this.st_1[i] = value;
-      } else if (this.st_1[i] > 0) {
-        var _array__4zh2yp = this.st_1;
+      if (value >= this.ut_1[i]) {
+        this.ut_1[i] = value;
+      } else if (this.ut_1[i] > 0) {
+        var _array__4zh2yp = this.ut_1;
         _array__4zh2yp[i] = _array__4zh2yp[i] - 1 | 0;
       }
     }
      while (inductionVariable < 19);
 };
+protoOf(WebPlayer).setWave = function (packed) {
+  var parts = split(packed, charArrayOf([_Char___init__impl__6a9atx(44)]));
+  var inductionVariable = 0;
+  var last = this.st_1.length - 1 | 0;
+  if (inductionVariable <= last)
+    do {
+      var i = inductionVariable;
+      inductionVariable = inductionVariable + 1 | 0;
+      var tmp = this.st_1;
+      var tmp0_safe_receiver = getOrNull(parts, i);
+      var tmp1_safe_receiver = tmp0_safe_receiver == null ? null : toIntOrNull(tmp0_safe_receiver);
+      var tmp2_elvis_lhs = tmp1_safe_receiver == null ? null : coerceIn(tmp1_safe_receiver, -128, 127);
+      tmp[i] = tmp2_elvis_lhs == null ? 0 : tmp2_elvis_lhs;
+    }
+     while (inductionVariable <= last);
+};
+protoOf(WebPlayer).cycleAnalyzer = function () {
+  var tmp = this;
+  var tmp_0;
+  switch (this.tt_1.a2_1) {
+    case 0:
+      tmp_0 = VisMode_SCOPE_getInstance();
+      break;
+    case 1:
+      tmp_0 = VisMode_OFF_getInstance();
+      break;
+    case 2:
+      tmp_0 = VisMode_BARS_getInstance();
+      break;
+    default:
+      noWhenBranchMatchedException();
+      break;
+  }
+  tmp.tt_1 = tmp_0;
+  return this.tt_1.z1_1;
+};
+protoOf(WebPlayer).analyzerMode = function () {
+  return this.tt_1.z1_1;
+};
 protoOf(WebPlayer).setFormat = function (sampleRate, channelCount, byteLength, durationMs) {
-  this.cu_1 = coerceIn(channelCount, 0, 2);
+  this.eu_1 = coerceIn(channelCount, 0, 2);
   var khzNum = sampleRate <= 0 ? 0 : (sampleRate + 500 | 0) / 1000 | 0;
-  this.bu_1 = khzNum <= 0 ? '' : khzNum.toString();
+  this.du_1 = khzNum <= 0 ? '' : khzNum.toString();
   if (byteLength > 0 && durationMs > 0) {
     var kbpsNum = coerceAtLeast(toLong(byteLength).i2(new Long(8, 0)).j2(toLong(durationMs)).o2(), 1);
     var text = kbpsNum.toString();
-    this.au_1 = text.length <= 3 ? text : take(text, 3);
+    this.cu_1 = text.length <= 3 ? text : take(text, 3);
   }
 };
 protoOf(WebPlayer).setPressed = function (name, extra) {
-  this.tt_1 = control(this, name);
-  this.ut_1 = extra;
+  this.vt_1 = control(this, name);
+  this.wt_1 = extra;
 };
 protoOf(WebPlayer).clearPressed = function () {
-  this.tt_1 = null;
-  this.ut_1 = -1;
+  this.vt_1 = null;
+  this.wt_1 = -1;
 };
 protoOf(WebPlayer).toggleEqWindow = function () {
-  this.vt_1 = !this.vt_1;
-};
-protoOf(WebPlayer).togglePlaylistWindow = function () {
-  this.wt_1 = !this.wt_1;
-};
-protoOf(WebPlayer).toggleShadeMain = function () {
   this.xt_1 = !this.xt_1;
 };
-protoOf(WebPlayer).toggleShadeEq = function () {
+protoOf(WebPlayer).togglePlaylistWindow = function () {
   this.yt_1 = !this.yt_1;
+};
+protoOf(WebPlayer).toggleShadeMain = function () {
+  this.zt_1 = !this.zt_1;
+};
+protoOf(WebPlayer).toggleShadeEq = function () {
+  this.au_1 = !this.au_1;
 };
 protoOf(WebPlayer).wheel = function (dy, width, height, landscape) {
   var layout = layoutOf(this, width, height, landscape);
@@ -6895,7 +6913,7 @@ protoOf(WebPlayer).scrollBy = function (rows, width, height, landscape) {
     tmp = tmp0_elvis_lhs;
   }
   var window_0 = tmp;
-  this.zt_1 = PlaylistScroll_instance.if(this.zt_1, rows, PlGeom_instance.si(window_0.wd_1), this.jt_1.gk().j());
+  this.bu_1 = PlaylistScroll_instance.if(this.bu_1, rows, PlGeom_instance.si(window_0.wd_1), this.jt_1.gk().j());
 };
 protoOf(WebPlayer).displayTitle = function () {
   var tmp0_elvis_lhs = this.jt_1.ik();

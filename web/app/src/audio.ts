@@ -99,6 +99,17 @@ export class Engine {
     return levels.join(",");
   }
 
+  wave(): string {
+    const bins = new Uint8Array(this.analyser.fftSize);
+    this.analyser.getByteTimeDomainData(bins);
+    const samples: number[] = [];
+    for (let i = 0; i < 76; i++) {
+      const sample = bins[Math.floor((i * bins.length) / 76)] ?? 128;
+      samples.push(sample - 128);
+    }
+    return samples.join(",");
+  }
+
     remember(uri: string, buffer: AudioBuffer) {
     this.buffers.set(uri, buffer);
     const index = this.indexOf(uri);

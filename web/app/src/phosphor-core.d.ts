@@ -94,6 +94,9 @@ declare module "phosphor-core" {
     bandHz(index: number): number;
     sliderDb(slider: number): number;
     setBars(packed: string): void;
+    setWave(packed: string): void;
+    cycleAnalyzer(): string;
+    analyzerMode(): string;
     setFormat(sampleRate: number, channelCount: number, byteLength: number, durationMs: number): void;
     setPressed(name: string, extra: number): void;
     clearPressed(): void;

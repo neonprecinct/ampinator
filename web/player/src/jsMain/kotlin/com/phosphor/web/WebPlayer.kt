@@ -94,6 +94,8 @@ class WebPlayer {
     private var eqOn = true
     private var bands = IntArray(11) { 50 }
     private var bars = IntArray(19)
+    private var wave = IntArray(76)
+    private var visMode = VisMode.BARS
     private var peaks = IntArray(19)
     private var pressed: SkinControl? = null
     private var pressedExtra = -1
@@ -306,6 +308,24 @@ class WebPlayer {
         }
     }
 
+    /** Scope samples, -128..127, one per pixel across the 76-wide well. */
+    fun setWave(packed: String) {
+        val parts = packed.split(',')
+        for (i in wave.indices) wave[i] = parts.getOrNull(i)?.toIntOrNull()?.coerceIn(-128, 127) ?: 0
+    }
+
+    /** Classic analyzer cycle: bars, then oscilloscope, then off. */
+    fun cycleAnalyzer(): String {
+        visMode = when (visMode) {
+            VisMode.BARS -> VisMode.SCOPE
+            VisMode.SCOPE -> VisMode.OFF
+            VisMode.OFF -> VisMode.BARS
+        }
+        return visMode.name
+    }
+
+    fun analyzerMode(): String = visMode.name
+
     /**
      * [byteLength] and [durationMs] estimate kbps as bits per millisecond,
      * which is file bytes × 8 / duration. The skin slots hold three digits and two.
@@ -413,6 +433,7 @@ class WebPlayer {
             shadeEq = shadeEq,
             rightPanel = RightPanelContent.VISUALIZER,
             trackCount = playlist.tracks().size,
+            minTouchPx = 48f,
         ),
     )
 
@@ -440,11 +461,7 @@ class WebPlayer {
             item.artist.isBlank() -> item.title
             else -> "${item.artist} - ${item.title}"
         }
-        val vis = if (transport == TransportStatus.STOPPED && bars.all { it == 0 }) {
-            null
-        } else {
-            VisFrame(VisMode.BARS, bars.copyOf(), IntArray(76), peaks.copyOf())
-        }
+        val vis = VisFrame(visMode, bars.copyOf(), wave.copyOf(), peaks.copyOf())
         return RenderState(
             status = transport,
             positionMs = playlist.positionMs,
