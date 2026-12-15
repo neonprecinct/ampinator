@@ -199,11 +199,20 @@ interface Settings {
 }
 
 let saveTimer = 0;
+let saveChain: Promise<void> = Promise.resolve();
 
 function remember() {
   if (restoring) return;
   window.clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => void saveSettings(), 250);
+  saveTimer = window.setTimeout(() => {
+    saveChain = saveChain.then(() => saveSettings()).catch(() => undefined);
+  }, 250);
+}
+
+function rememberNow() {
+  if (restoring) return;
+  window.clearTimeout(saveTimer);
+  saveChain = saveChain.then(() => saveSettings()).catch(() => undefined);
 }
 
 async function saveSettings() {
@@ -725,7 +734,7 @@ function applySkin(bytes: Uint8Array, title: string, key = title) {
   else debug.skinWarnings = "";
   skinBytes.set(key, { title, bytes });
   library.active = title;
-  remember();
+  rememberNow();
   if (bundledSkinKeys.size > 0 && !bundledSkinKeys.has(key)) void persistImports();
   draw();
 }
@@ -752,7 +761,7 @@ function loadPreset(index: number) {
   presetIndex = (index + presets.length) % presets.length;
   milk.load(presets[presetIndex].text);
   library.setPresets(presetItems());
-  remember();
+  rememberNow();
   if (menuOpen) renderMenu();
 }
 
@@ -777,7 +786,7 @@ function applyEqPreset(name: string) {
   eqPresetName = name;
   player.applyPreset(name);
   engine.applyKnobs();
-  remember();
+  rememberNow();
   draw();
 }
 
